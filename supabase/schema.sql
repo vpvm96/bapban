@@ -1,13 +1,14 @@
--- BapBan Supabase Schema
--- Run this in Supabase SQL Editor
+-- BapBan Supabase Schema (Public-Repo Safe RLS)
+-- Clients can only READ (SELECT) & subscribe to Realtime.
+-- All WRITES (INSERT/UPDATE/DELETE) are validated and executed via Next.js Server API Routes using SUPABASE_SERVICE_ROLE_KEY.
 
 create extension if not exists pgcrypto;
 
 -- 1. Office default settings
 create table if not exists public.office_settings (
   id text primary key default 'default',
-  office_name text not null default '우리 사무실 (강남역)',
-  address text not null default '서울 강남구 테헤란로',
+  office_name text not null default '강남역',
+  address text not null default '서울 강남구 강남대로 396',
   x double precision not null default 127.027621,
   y double precision not null default 37.497942,
   radius integer not null default 500,
@@ -15,7 +16,7 @@ create table if not exists public.office_settings (
 );
 
 insert into public.office_settings (id, office_name, address, x, y, radius)
-values ('default', '우리 사무실 (강남역)', '서울 강남구 테헤란로', 127.027621, 37.497942, 500)
+values ('default', '강남역', '서울 강남구 강남대로 396', 127.027621, 37.497942, 500)
 on conflict (id) do nothing;
 
 -- 2. Permanently hidden (blacklisted) restaurants
@@ -26,7 +27,7 @@ create table if not exists public.hidden_restaurants (
   created_at timestamptz not null default now()
 );
 
--- 3. Lunch history (used for yesterday auto-info & stats)
+-- 3. Lunch history
 create table if not exists public.lunch_history (
   id uuid primary key default gen_random_uuid(),
   room_code text not null,
@@ -38,16 +39,16 @@ create table if not exists public.lunch_history (
   created_at timestamptz not null default now()
 );
 
--- 4. Realtime Ban-Pick rooms
+-- 4. Daily shared Ban-Pick session
 create table if not exists public.rooms (
   id uuid primary key default gen_random_uuid(),
   code text unique not null,
-  host_id text not null,
-  phase text not null default 'LOBBY' check (phase in ('LOBBY', 'DRAFT', 'BAN', 'RESULT')),
+  host_id text not null default 'system',
+  phase text not null default 'DRAFT' check (phase in ('LOBBY', 'DRAFT', 'BAN', 'RESULT')),
   max_picks_per_user integer not null default 3,
   turn_seconds integer not null default 20,
   shield_enabled boolean not null default true,
-  office_name text not null default '우리 사무실',
+  office_name text not null default '강남역',
   office_x double precision not null default 127.027621,
   office_y double precision not null default 37.497942,
   office_radius integer not null default 500,
@@ -62,23 +63,27 @@ create table if not exists public.rooms (
   updated_at timestamptz not null default now()
 );
 
--- Enable RLS with open office policies (no auth required for quick office play)
+-- Strict Read-Only RLS for anon clients (Writes go through server API routes with service_role)
 alter table public.office_settings enable row level security;
 alter table public.hidden_restaurants enable row level security;
 alter table public.lunch_history enable row level security;
 alter table public.rooms enable row level security;
 
 drop policy if exists "Allow all office_settings" on public.office_settings;
-create policy "Allow all office_settings" on public.office_settings for all using (true) with check (true);
+drop policy if exists "Read only office_settings" on public.office_settings;
+create policy "Read only office_settings" on public.office_settings for select using (true);
 
 drop policy if exists "Allow all hidden_restaurants" on public.hidden_restaurants;
-create policy "Allow all hidden_restaurants" on public.hidden_restaurants for all using (true) with check (true);
+drop policy if exists "Read only hidden_restaurants" on public.hidden_restaurants;
+create policy "Read only hidden_restaurants" on public.hidden_restaurants for select using (true);
 
 drop policy if exists "Allow all lunch_history" on public.lunch_history;
-create policy "Allow all lunch_history" on public.lunch_history for all using (true) with check (true);
+drop policy if exists "Read only lunch_history" on public.lunch_history;
+create policy "Read only lunch_history" on public.lunch_history for select using (true);
 
 drop policy if exists "Allow all rooms" on public.rooms;
-create policy "Allow all rooms" on public.rooms for all using (true) with check (true);
+drop policy if exists "Read only rooms" on public.rooms;
+create policy "Read only rooms" on public.rooms for select using (true);
 
 -- Enable Supabase Realtime for rooms table
 do $$

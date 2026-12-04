@@ -1,29 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  --background: #070b14;
-  --foreground: #f1f5f9;
+  --bg: #f6f5f0;
+  --surface: #ffffff;
+  --ink: #141413;
+  --muted: #6e6d68;
+  --line: #e4e2da;
+  --accent: #d93829;
 }
 
 body {
-  background: radial-gradient(circle at top center, #111a2e 0%, #070b14 60%);
-  color: var(--foreground);
-  font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Noto Sans KR", sans-serif;
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Custom scrollbar for dark esports feel */
+::selection {
+  background: #141413;
+  color: #f6f5f0;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0b1120;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #334155;
+  background: #d4d1c7;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #a8a499;
 }

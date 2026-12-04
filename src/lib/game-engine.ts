@@ -2,6 +2,15 @@ import type { BanLog, LunchRoom, NominationItem, Participant, Restaurant } from 
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+export function isSafeHttpUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 export function generateRoomCode(length = 4): string {
   let code = '';
   for (let i = 0; i < length; i += 1) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Shield, Skull, Timer, MapPin, Flame, Crosshair } from 'lucide-react';
+import { Shield } from 'lucide-react';
 import type { LunchRoom } from '@/types/bapban';
 
 interface BanArenaViewProps {
@@ -21,7 +21,6 @@ export function BanArenaView({
   const currentTurnUserId = room.turn_order[room.current_turn_index] ?? '';
   const currentTurnParticipant = room.participants.find((p) => p.id === currentTurnUserId);
   const isMyTurn = currentTurnUserId === currentUserId;
-  const isHost = room.host_id === currentUserId;
 
   const survivors = useMemo(
     () => room.nominations.filter((n) => !n.isBanned),
@@ -31,7 +30,6 @@ export function BanArenaView({
   const [remainingSec, setRemainingSec] = useState<number>(room.turn_seconds);
   const autoTriggeredTurnRef = useRef<string>('');
 
-  // Turn countdown timer
   useEffect(() => {
     if (!room.turn_started_at || room.phase !== 'BAN') return;
 
@@ -40,9 +38,8 @@ export function BanArenaView({
       const left = Math.max(0, room.turn_seconds - elapsed);
       setRemainingSec(left);
 
-      // Auto-ban on timeout (triggered by active turn user or host as fallback)
       const turnKey = `${room.current_turn_index}-${room.turn_started_at}`;
-      if (left === 0 && (isMyTurn || isHost) && autoTriggeredTurnRef.current !== turnKey) {
+      if (left === 0 && autoTriggeredTurnRef.current !== turnKey) {
         if (survivors.length > 1) {
           autoTriggeredTurnRef.current = turnKey;
           const randomTarget = survivors[Math.floor(Math.random() * survivors.length)];
@@ -61,8 +58,6 @@ export function BanArenaView({
     room.turn_seconds,
     room.phase,
     room.current_turn_index,
-    isMyTurn,
-    isHost,
     survivors,
     onBanRestaurant,
   ]);
@@ -71,77 +66,66 @@ export function BanArenaView({
 
   return (
     <div className="space-y-6">
-      {/* Esports Turn Banner */}
-      <div
-        className={`relative overflow-hidden rounded-2xl border p-5 transition-all ${
+      {/* Turn Status Header */}
+      <section
+        className={`rounded-2xl border p-6 transition-colors ${
           isMyTurn
-            ? 'border-rose-500 bg-gradient-to-r from-rose-950/90 via-slate-900 to-rose-950/90 shadow-2xl shadow-rose-500/20'
-            : 'border-slate-800 bg-slate-900/80'
+            ? 'border-[#D93829] bg-white ring-1 ring-[#D93829]'
+            : 'border-[#E4E2DA] bg-white'
         }`}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/40 bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-300">
-                <Skull className="h-3.5 w-3.5" />
-                SURVIVAL BAN · 생존 {survivors.length} / {room.nominations.length}
-              </span>
-              {isMyTurn && (
-                <span className="animate-pulse rounded-full bg-rose-500 px-2.5 py-0.5 text-xs font-extrabold text-white">
-                  YOUR TURN
-                </span>
-              )}
-            </div>
-
-            <h2 className="mt-2 text-2xl font-extrabold text-white">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6E6D68]">
+              STEP 02 · SURVIVAL BAN · 남은 식당 {survivors.length}/{room.nominations.length}
+            </p>
+            <h2 className="mt-1.5 text-2xl font-bold tracking-tight text-[#141413] sm:text-3xl">
               {isMyTurn ? (
-                <span className="text-rose-400">당신의 차례! 제외할 식당 1곳을 BAN하세요</span>
+                <span className="text-[#D93829]">내 차례입니다 — 제외할 식당 1곳을 고르세요</span>
               ) : (
                 <>
-                  <span className="text-amber-400">{currentTurnParticipant?.name ?? '팀원'}</span>
-                  님이 BAN할 식당을 고르는 중...
+                  <span className="underline decoration-[#D93829] decoration-2 underline-offset-4">
+                    {currentTurnParticipant?.name ?? '팀원'}
+                  </span>
+                  님이 BAN을 선택하고 있습니다
                 </>
               )}
             </h2>
           </div>
 
-          <div className="flex items-center gap-3">
-            <div
-              className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 font-mono text-2xl font-black ${
-                remainingSec <= 5
-                  ? 'border-rose-500 bg-rose-500/20 text-rose-300'
-                  : 'border-slate-700 bg-slate-950 text-white'
+          <div className="flex items-baseline gap-1.5 font-mono tabular-nums">
+            <span className="text-xs uppercase tracking-wider text-[#6E6D68]">TIME</span>
+            <span
+              className={`text-4xl font-bold ${
+                remainingSec <= 5 ? 'text-[#D93829]' : 'text-[#141413]'
               }`}
             >
-              <Timer className="h-5 w-5 text-rose-400" />
-              {String(remainingSec).padStart(2, '0')}s
-            </div>
+              {String(remainingSec).padStart(2, '0')}
+            </span>
+            <span className="text-sm text-[#6E6D68]">s</span>
           </div>
         </div>
 
-        {/* Countdown Progress Bar */}
-        <div className="mt-4 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        {/* Thin Editorial Progress Bar */}
+        <div className="mt-5 h-[3px] w-full overflow-hidden rounded-full bg-[#ECEAE2]">
           <div
-            className={`h-full transition-all duration-500 ${
-              remainingSec <= 5 ? 'bg-rose-500' : 'bg-gradient-to-r from-amber-400 to-rose-500'
-            }`}
+            className="h-full bg-[#D93829] transition-all duration-500"
             style={{ width: `${timerProgress}%` }}
           />
         </div>
 
-        {/* Turn Order Pills */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs text-slate-400">BAN 순서:</span>
+        {/* Turn Order Queue */}
+        <div className="mt-4 flex flex-wrap items-center gap-1.5">
           {room.turn_order.map((uid, idx) => {
             const p = room.participants.find((item) => item.id === uid);
             const isCurrent = idx === room.current_turn_index;
             return (
               <span
                 key={`${uid}-${idx}`}
-                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                className={`rounded-full px-3 py-1 text-xs font-medium transition ${
                   isCurrent
-                    ? 'bg-rose-500 text-white shadow shadow-rose-500/40'
-                    : 'border border-slate-800 bg-slate-950/70 text-slate-400'
+                    ? 'bg-[#D93829] text-white'
+                    : 'bg-[#F6F5F0] text-[#6E6D68]'
                 }`}
               >
                 {idx + 1}. {p?.name ?? '참가자'}
@@ -149,12 +133,12 @@ export function BanArenaView({
             );
           })}
         </div>
-      </div>
+      </section>
 
-      {/* Main Layout: Cards + Live Ban Feed */}
+      {/* Main Arena + Timeline */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
         <div className="lg:col-span-3">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
             {room.nominations.map((item) => {
               const canBan = isMyTurn && !item.isBanned && !isUpdating;
 
@@ -162,78 +146,70 @@ export function BanArenaView({
                 <motion.div
                   key={item.restaurant.id}
                   layout
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  animate={{
-                    opacity: item.isBanned ? 0.55 : 1,
-                    scale: item.isBanned ? 0.97 : 1,
-                  }}
-                  transition={{ duration: 0.25 }}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: item.isBanned ? 0.55 : 1, y: 0 }}
+                  transition={{ duration: 0.2 }}
                   onClick={() => {
                     if (canBan) void onBanRestaurant(item.restaurant.id, false);
                   }}
-                  className={`group relative overflow-hidden rounded-2xl border p-4 transition-all ${
+                  className={`group relative overflow-hidden rounded-xl border p-5 transition-all ${
                     item.isBanned
-                      ? 'border-slate-800 bg-slate-950/80 grayscale'
+                      ? 'border-[#E8E6DF] bg-[#F1F0EA]'
                       : canBan
-                        ? 'cursor-pointer border-slate-700 bg-slate-900/90 hover:-translate-y-1 hover:border-rose-500 hover:shadow-xl hover:shadow-rose-500/20'
-                        : 'border-slate-800 bg-slate-900/80'
+                        ? 'cursor-pointer border-[#D4D1C7] bg-white hover:-translate-y-0.5 hover:border-[#D93829]'
+                        : 'border-[#E4E2DA] bg-white'
                   }`}
                 >
-                  {/* Shield Badge */}
-                  {!item.isBanned && item.shield > 0 && (
-                    <div className="mb-2 inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
-                      <Shield className="h-3 w-3" />
-                      SHIELD x{item.shield} (중복 추천)
-                    </div>
-                  )}
-
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-lg font-bold text-white">{item.restaurant.name}</h3>
-                      <p className="mt-0.5 text-xs text-slate-400">
+                    <div className="min-w-0">
+                      <h3
+                        className={`truncate text-base font-bold tracking-tight ${
+                          item.isBanned ? 'text-[#8C8B85] line-through' : 'text-[#141413]'
+                        }`}
+                      >
+                        {item.restaurant.name}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-[#6E6D68]">
                         {item.restaurant.category} · {item.restaurant.subCategory}
                       </p>
                     </div>
-                  </div>
 
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {item.restaurant.tags.map((tag) => (
+                    {!item.isBanned && item.shield > 0 && (
                       <span
-                        key={tag}
-                        className="rounded-md bg-slate-950/80 px-2 py-0.5 text-[11px] text-slate-300"
+                        title="2명 이상 중복 추천된 식당으로 BAN을 1회 버팁니다"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#141413] px-2 py-0.5 font-mono text-[10px] font-bold text-[#141413]"
                       >
-                        #{tag}
-                      </span>
-                    ))}
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between text-xs text-slate-400">
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-amber-400" />
-                      도보 {item.restaurant.walkMinutes}분
-                    </span>
-                    {!item.isBanned && canBan && (
-                      <span className="inline-flex items-center gap-1 font-bold text-rose-400 opacity-0 transition group-hover:opacity-100">
-                        <Crosshair className="h-3.5 w-3.5" />
-                        {item.shield > 0 ? '쉴드 깨기' : 'BAN 하기'}
+                        <Shield className="h-3 w-3" />
+                        {item.shield}
                       </span>
                     )}
                   </div>
 
-                  {/* BANNED Stamp Overlay */}
+                  <div className="mt-4 flex items-center justify-between text-xs text-[#6E6D68]">
+                    <span className="font-mono text-[11px] tabular-nums">
+                      도보 {item.restaurant.walkMinutes}분
+                    </span>
+                    {canBan && (
+                      <span className="font-semibold text-[#D93829] opacity-0 transition group-hover:opacity-100">
+                        {item.shield > 0 ? '쉴드 깨기 →' : 'BAN →'}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Ink Stamp Overlay */}
                   <AnimatePresence>
                     {item.isBanned && (
                       <motion.div
-                        initial={{ scale: 2.2, opacity: 0, rotate: -18 }}
-                        animate={{ scale: 1, opacity: 1, rotate: -12 }}
-                        transition={{ type: 'spring', stiffness: 360, damping: 20 }}
-                        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-slate-950/60"
+                        initial={{ scale: 1.8, opacity: 0, rotate: -14 }}
+                        animate={{ scale: 1, opacity: 1, rotate: -8 }}
+                        transition={{ type: 'spring', stiffness: 420, damping: 24 }}
+                        className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center"
                       >
-                        <div className="rounded-lg border-4 border-rose-500 bg-rose-950/90 px-4 py-1 text-xl font-black tracking-widest text-rose-400 shadow-lg">
+                        <div className="rounded border-2 border-[#D93829] bg-[#F6F5F0]/90 px-3.5 py-0.5 font-mono text-sm font-black tracking-[0.2em] text-[#D93829]">
                           BANNED
                         </div>
-                        <span className="mt-1.5 rounded bg-slate-950/90 px-2 py-0.5 text-[11px] font-semibold text-slate-300">
-                          by {item.bannedBy} (#{item.banOrder})
+                        <span className="mt-1 text-[11px] font-medium text-[#6E6D68]">
+                          by {item.bannedBy}
                         </span>
                       </motion.div>
                     )}
@@ -244,39 +220,37 @@ export function BanArenaView({
           </div>
         </div>
 
-        {/* Live Ban Log Feed */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-4">
-          <h3 className="mb-3 flex items-center gap-2 text-sm font-bold text-white">
-            <Flame className="h-4 w-4 text-rose-400" />
-            실시간 밴픽 중계
-          </h3>
-          <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
+        {/* Minimal Ban Timeline */}
+        <aside className="rounded-2xl border border-[#E4E2DA] bg-white p-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6E6D68]">
+            BAN LOG
+          </p>
+          <div className="mt-3 max-h-[420px] space-y-2.5 overflow-y-auto pr-1">
             {room.ban_logs.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">
-                첫 번째 BAN을 기다리는 중...
+              <p className="py-10 text-center text-xs text-[#9B9A94]">
+                아직 BAN된 식당이 없습니다.
               </p>
             ) : (
               room.ban_logs.map((log) => (
                 <div
                   key={log.id}
-                  className={`rounded-xl border p-2.5 text-xs ${
-                    log.type === 'SHIELD_BREAK'
-                      ? 'border-sky-500/30 bg-sky-500/10 text-sky-200'
-                      : 'border-rose-500/20 bg-rose-500/10 text-rose-100'
-                  }`}
+                  className="border-b border-[#F0EFE9] pb-2.5 text-xs leading-relaxed last:border-none"
                 >
-                  <span className="font-bold text-white">{log.actorName}</span>님이{' '}
-                  <span className="font-bold text-amber-300">{log.restaurantName}</span>
-                  {log.type === 'SHIELD_BREAK'
-                    ? '의 쉴드를 깨뜨렸습니다!'
-                    : log.type === 'AUTO_BAN'
-                      ? '을(를) 시간 초과로 자동 BAN 했습니다.'
-                      : '을(를) BAN 했습니다!'}
+                  <span className="font-semibold text-[#141413]">{log.actorName}</span>
+                  <span className="text-[#6E6D68]"> → </span>
+                  <span className="font-semibold text-[#D93829]">{log.restaurantName}</span>
+                  <p className="mt-0.5 text-[11px] text-[#8C8B85]">
+                    {log.type === 'SHIELD_BREAK'
+                      ? '중복 추천 쉴드 파괴'
+                      : log.type === 'AUTO_BAN'
+                        ? '시간 초과 자동 제외'
+                        : '제외됨'}
+                  </p>
                 </div>
               ))
             )}
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

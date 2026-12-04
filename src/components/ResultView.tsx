@@ -3,150 +3,126 @@
 import { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
-import { Trophy, ExternalLink, MapPin, RotateCcw, Users, Sparkles } from 'lucide-react';
+import { ExternalLink, RotateCcw } from 'lucide-react';
 import type { LunchRoom } from '@/types/bapban';
 import { playWinnerFanfare } from '@/lib/sound';
+import { isSafeHttpUrl } from '@/lib/game-engine';
 
 interface ResultViewProps {
   room: LunchRoom;
-  currentUserId: string;
   muted: boolean;
   isUpdating: boolean;
-  onRematch: () => Promise<void>;
+  onReset: () => Promise<void>;
 }
 
-export function ResultView({
-  room,
-  currentUserId,
-  muted,
-  isUpdating,
-  onRematch,
-}: ResultViewProps) {
+export function ResultView({ room, muted, isUpdating, onReset }: ResultViewProps) {
   const winner = room.winner;
-  const isHost = room.host_id === currentUserId;
 
   useEffect(() => {
     playWinnerFanfare(muted);
     void confetti({
-      particleCount: 110,
-      spread: 80,
+      particleCount: 80,
+      spread: 65,
       origin: { y: 0.55 },
-      colors: ['#f59e0b', '#f43f5e', '#10b981', '#38bdf8'],
+      colors: ['#141413', '#D93829', '#E5E3DC', '#8C8B85'],
     });
   }, [muted]);
 
-  if (!winner) {
-    return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-8 text-center text-slate-300">
-        우승 식당 정보를 불러오는 중입니다.
-      </div>
-    );
-  }
+  if (!winner) return null;
+
+  const safeMapUrl = isSafeHttpUrl(winner.restaurant.mapUrl)
+    ? winner.restaurant.mapUrl
+    : 'https://map.kakao.com';
 
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-        className="relative overflow-hidden rounded-3xl border-2 border-amber-400/70 bg-gradient-to-b from-amber-500/15 via-slate-900 to-slate-950 p-8 text-center shadow-2xl shadow-amber-500/20"
+      <motion.section
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+        className="rounded-2xl bg-[#141413] p-8 text-[#F6F5F0] sm:p-10"
       >
-        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-400/20 text-amber-300">
-          <Trophy className="h-9 w-9" />
-        </div>
-
-        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-extrabold tracking-wider text-amber-300">
-          <Sparkles className="h-3.5 w-3.5" />
-          TODAY&apos;S LUNCH LOCKED!
-        </span>
-
-        <h2 className="mt-3 text-3xl font-black text-white sm:text-4xl">
-          {winner.restaurant.name}
-        </h2>
-        <p className="mt-1.5 text-sm font-medium text-amber-200/90">
-          {winner.restaurant.category} · {winner.restaurant.subCategory}
+        <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#A8A69E]">
+          STEP 03 · TODAY&apos;S LUNCH WINNER
         </p>
 
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          {winner.restaurant.tags.map((tag) => (
-            <span
-              key={tag}
-              className="rounded-lg border border-slate-700 bg-slate-900/80 px-3 py-1 text-xs font-semibold text-slate-200"
-            >
-              #{tag}
-            </span>
-          ))}
-        </div>
+        <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-5xl">
+          {winner.restaurant.name}
+        </h2>
 
-        <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-950/80 p-4 text-sm text-slate-300">
-          <div className="flex items-center justify-center gap-1.5 text-slate-200">
-            <MapPin className="h-4 w-4 text-amber-400" />
-            도보 약 {winner.restaurant.walkMinutes}분 ({winner.restaurant.distance}m)
-          </div>
-          {winner.restaurant.address && (
-            <p className="mt-1 text-xs text-slate-400">{winner.restaurant.address}</p>
-          )}
+        <p className="mt-2 text-sm text-[#B8B6AE]">
+          {winner.restaurant.category} · {winner.restaurant.subCategory} · 도보 약{' '}
+          {winner.restaurant.walkMinutes}분 ({winner.restaurant.distance}m)
+        </p>
 
-          <div className="mt-3 border-t border-slate-800 pt-3">
-            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-              <Users className="h-3.5 w-3.5 text-emerald-400" />이 식당을 후보로 올린 사람:
-            </span>
-            <div className="mt-1.5 flex flex-wrap justify-center gap-1.5">
-              {winner.nominatedBy.map((name) => (
-                <span
-                  key={name}
-                  className="rounded-full bg-emerald-500/20 px-3 py-0.5 text-xs font-bold text-emerald-300"
-                >
-                  {name}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
+        {winner.restaurant.address && (
+          <p className="mt-1 text-xs text-[#8C8B85]">{winner.restaurant.address}</p>
+        )}
 
-        <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <a
-            href={winner.restaurant.mapUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300"
-          >
-            <ExternalLink className="h-4 w-4" />
-            카카오맵으로 위치 보기
-          </a>
-
-          {isHost && (
-            <button
-              type="button"
-              disabled={isUpdating}
-              onClick={() => void onRematch()}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 px-6 py-3.5 text-sm font-bold text-white transition hover:bg-slate-700 disabled:opacity-50"
-            >
-              <RotateCcw className="h-4 w-4" />
-              같은 팀원으로 한 판 더
-            </button>
-          )}
-        </div>
-      </motion.div>
-
-      {/* Fallen Candidates Summary */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-        <h3 className="mb-3 text-sm font-bold text-slate-300">아쉽게 탈락한 후보들</h3>
-        <div className="flex flex-wrap gap-2">
-          {room.nominations
-            .filter((n) => n.isBanned)
-            .sort((a, b) => (a.banOrder ?? 0) - (b.banOrder ?? 0))
-            .map((item) => (
+        <div className="mt-7 border-t border-white/15 pt-5">
+          <p className="text-xs text-[#A8A69E]">이 식당을 후보로 올린 팀원</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {winner.nominatedBy.map((name) => (
               <span
-                key={item.restaurant.id}
-                className="rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-xs text-slate-400"
+                key={name}
+                className="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold text-white"
               >
-                <span className="line-through">{item.restaurant.name}</span>{' '}
-                <span className="text-rose-400/80">(BAN: {item.bannedBy})</span>
+                {name}
               </span>
             ))}
+          </div>
         </div>
-      </div>
+
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <a
+            href={safeMapUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-sm font-bold text-[#141413] transition hover:bg-[#E4E2DA]"
+          >
+            카카오맵에서 보기
+            <ExternalLink className="h-4 w-4" />
+          </a>
+
+          <button
+            type="button"
+            disabled={isUpdating}
+            onClick={() => void onReset()}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 px-5 py-3.5 text-sm font-semibold text-white transition hover:bg-white/10 disabled:opacity-40"
+          >
+            <RotateCcw className="h-4 w-4" />
+            다시 뽑기
+          </button>
+        </div>
+      </motion.section>
+
+      {/* Fallen candidates */}
+      {room.nominations.some((n) => n.isBanned) && (
+        <section className="rounded-2xl border border-[#E4E2DA] bg-white p-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6E6D68]">
+            ELIMINATED CANDIDATES
+          </p>
+          <div className="mt-3 divide-y divide-[#F0EFE9]">
+            {room.nominations
+              .filter((n) => n.isBanned)
+              .sort((a, b) => (a.banOrder ?? 0) - (b.banOrder ?? 0))
+              .map((item) => (
+                <div
+                  key={item.restaurant.id}
+                  className="flex items-center justify-between py-2.5 text-sm"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono text-xs text-[#9B9A94]">
+                      #{String(item.banOrder ?? 0).padStart(2, '0')}
+                    </span>
+                    <span className="text-[#6E6D68] line-through">{item.restaurant.name}</span>
+                  </div>
+                  <span className="text-xs text-[#D93829]">BAN · {item.bannedBy}</span>
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
