@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect width="32" height="32" rx="7" fill="#141413" />
+  <!-- Rice mound -->
+  <path d="M9 17C9 12.8 12.1 10 16 10C19.9 10 23 12.8 23 17H9Z" fill="#F6F5F0" />
+  <!-- Bowl -->
+  <path d="M7.5 17H24.5C24.2 21.3 20.6 24 16 24C11.4 24 7.8 21.3 7.5 17Z" fill="#F6F5F0" />
+  <!-- Bowl foot -->
+  <rect x="12.5" y="24.2" width="7" height="1.8" rx="0.9" fill="#F6F5F0" />
+  <!-- Signature Vermilion Red BAN slash -->
+  <line x1="7" y1="25" x2="25" y2="7" stroke="#D93829" stroke-width="3.2" stroke-linecap="round" />
+</svg>
