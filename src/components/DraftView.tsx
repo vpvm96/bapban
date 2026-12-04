@@ -1,9 +1,26 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Search, EyeOff, RotateCcw, X, Check } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  Search,
+  EyeOff,
+  RotateCcw,
+  X,
+  Check,
+  Shield,
+  Flame,
+  Swords,
+  Crown,
+  Sparkles,
+  Zap,
+  Flower2,
+  Coffee,
+  Utensils,
+} from 'lucide-react';
 import type { LunchRoom, Restaurant } from '@/types/bapban';
 import { playPickSound } from '@/lib/sound';
+import { getCategoryVisual, type CategoryVisual } from '@/lib/category-theme';
 
 interface DraftViewProps {
   room: LunchRoom;
@@ -22,6 +39,27 @@ interface DraftViewProps {
     turnSeconds?: number;
     shieldEnabled?: boolean;
   }) => Promise<void>;
+}
+
+function SigilIcon({ sigil, className }: { sigil: CategoryVisual['sigil']; className?: string }) {
+  switch (sigil) {
+    case 'flame':
+      return <Flame className={className} />;
+    case 'blade':
+      return <Swords className={className} />;
+    case 'dragon':
+      return <Utensils className={className} />;
+    case 'crown':
+      return <Crown className={className} />;
+    case 'bolt':
+      return <Zap className={className} />;
+    case 'lotus':
+      return <Flower2 className={className} />;
+    case 'cup':
+      return <Coffee className={className} />;
+    default:
+      return <Sparkles className={className} />;
+  }
 }
 
 export function DraftView({
@@ -107,39 +145,49 @@ export function DraftView({
     }
   };
 
+  const slots = Array.from({ length: room.max_picks_per_user }, (_, i) => selectedRestaurants[i] ?? null);
+
   return (
-    <div className="space-y-6 pb-28">
-      {/* Editorial Intro + Participants Strip */}
-      <section className="rounded-2xl border border-[#E4E2DA] bg-white p-6">
+    <div className="space-y-6 pb-32">
+      {/* Hextech Champion Select Header Panel */}
+      <section className="relative overflow-hidden rounded-lg border border-[#C89B3C]/40 bg-[#091428]/90 p-5 shadow-[0_0_30px_rgba(0,0,0,0.45)] sm:p-6">
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#C89B3C] to-transparent" />
+
         <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#6E6D68]">
-              STEP 01 · DRAFT NOMINATIONS
-            </p>
-            <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-[#141413] sm:text-3xl">
-              오늘 가고 싶은 식당을 최대 {room.max_picks_per_user}곳 고르세요
+            <div className="flex items-center gap-2">
+              <span className="h-1.5 w-1.5 rotate-45 bg-[#0AC8B9]" />
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#0AC8B9]">
+                PHASE 01 · CHAMPION DRAFT
+              </p>
+            </div>
+            <h1 className="mt-2 text-2xl font-black tracking-tight text-[#F0E6D2] sm:text-3xl">
+              오늘의 후보 식당을 최대{' '}
+              <span className="text-[#C89B3C]">{room.max_picks_per_user}곳</span> 선택하세요
             </h1>
-            <p className="mt-1.5 text-sm text-[#6E6D68]">
-              누가 올렸는지는 최종 우승 식당이 결정될 때까지 비공개입니다.
-              {room.shield_enabled && ' 2명 이상 겹친 식당은 BAN을 1회 버팁니다.'}
+            <p className="mt-1.5 text-xs text-[#9AA6B8] sm:text-sm">
+              누가 골랐는지는 최종 승리 식당이 확정될 때까지 비공개입니다.
+              {room.shield_enabled && (
+                <span className="text-[#0AC8B9]"> 2명 이상 중복 픽은 BAN 1회 방어 쉴드 부여!</span>
+              )}
             </p>
           </div>
 
-          {/* Inline compact rule controls */}
+          {/* Inline Hextech rule controls */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div className="inline-flex items-center rounded-lg border border-[#E4E2DA] bg-[#F6F5F0] p-0.5">
+            <div className="inline-flex items-center rounded border border-[#785A28]/60 bg-[#010A13]/80 p-0.5">
               {[1, 2, 3].map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => void onUpdateRules({ maxPicks: n })}
-                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                  className={`rounded px-2.5 py-1 font-mono font-bold transition ${
                     room.max_picks_per_user === n
-                      ? 'bg-[#141413] text-white'
-                      : 'text-[#6E6D68] hover:text-[#141413]'
+                      ? 'bg-[#C89B3C] text-[#010A13]'
+                      : 'text-[#8A95A5] hover:text-[#F0E6D2]'
                   }`}
                 >
-                  최대 {n}개
+                  {n} PICK
                 </button>
               ))}
             </div>
@@ -147,64 +195,71 @@ export function DraftView({
             <button
               type="button"
               onClick={() => void onUpdateRules({ shieldEnabled: !room.shield_enabled })}
-              className={`rounded-lg border px-3 py-1.5 font-medium transition ${
+              className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 font-mono font-bold transition ${
                 room.shield_enabled
-                  ? 'border-[#141413] bg-[#141413] text-white'
-                  : 'border-[#E4E2DA] bg-white text-[#6E6D68] hover:text-[#141413]'
+                  ? 'border-[#0AC8B9]/70 bg-[#0AC8B9]/15 text-[#0AC8B9]'
+                  : 'border-[#2B3A4F] bg-[#010A13]/70 text-[#8A95A5] hover:text-[#F0E6D2]'
               }`}
             >
-              중복 쉴드 {room.shield_enabled ? 'ON' : 'OFF'}
+              <Shield className="h-3.5 w-3.5" />
+              SHIELD {room.shield_enabled ? 'ON' : 'OFF'}
             </button>
           </div>
         </div>
 
-        {/* Participant status list */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#ECEAE2] pt-4">
+        {/* Summoner Roster */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#C89B3C]/20 pt-4">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium text-[#6E6D68]">
-              참여자 {room.participants.length}명
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#8A95A5]">
+              SUMMONERS ({room.participants.length})
             </span>
             {room.participants.map((p) => (
               <span
                 key={p.id}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+                className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold transition ${
                   p.ready
-                    ? 'border-[#141413] bg-[#141413] text-white'
-                    : 'border-[#E4E2DA] bg-[#F6F5F0] text-[#4A4945]'
+                    ? 'border-[#0AC8B9]/70 bg-[#0AC8B9]/15 text-[#B5FAF3] shadow-[0_0_12px_rgba(10,200,185,0.18)]'
+                    : 'border-[#24344D] bg-[#040D1A] text-[#9AA6B8]'
                 }`}
               >
-                {p.ready && <Check className="h-3 w-3" />}
+                {p.ready ? (
+                  <Check className="h-3 w-3 text-[#0AC8B9]" />
+                ) : (
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#785A28]" />
+                )}
                 {p.name}
                 {p.pickedIds.length > 0 && (
-                  <span className="font-mono text-[10px] opacity-70">{p.pickedIds.length}</span>
+                  <span className="font-mono text-[10px] text-[#C89B3C]">
+                    [{p.pickedIds.length}]
+                  </span>
                 )}
               </span>
             ))}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-[#6E6D68]">
+          <div className="flex items-center gap-3 font-mono text-xs text-[#8A95A5]">
             <span>
-              준비 <strong className="font-mono text-[#141413]">{readyCount}</strong>/
-              {room.participants.length}
+              LOCKED{' '}
+              <strong className="text-[#0AC8B9]">{readyCount}</strong>/{room.participants.length}
             </span>
-            <span>·</span>
+            <span className="text-[#2B3A4F]">|</span>
             <span>
-              모인 후보 <strong className="font-mono text-[#141413]">{uniqueNominatedCount}</strong>곳
+              POOL <strong className="text-[#C89B3C]">{uniqueNominatedCount}</strong>
             </span>
           </div>
         </div>
       </section>
 
-      {/* Filter & Search Bar */}
+      {/* Search & Category Filter */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8B85]" />
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#785A28]" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="식당명, 메뉴, 태그 검색"
-            className="w-full rounded-xl border border-[#E4E2DA] bg-white py-2.5 pl-10 pr-4 text-sm text-[#141413] placeholder-[#9B9A94] outline-none transition focus:border-[#141413]"
+            placeholder="식당명, 메뉴, 태그 검색..."
+            className="w-full rounded border border-[#785A28]/50 bg-[#06101E] py-2.5 pl-10 pr-4 text-sm text-[#F0E6D2] placeholder-[#5B687A] outline-none transition focus:border-[#C89B3C] focus:shadow-[0_0_12px_rgba(200,155,60,0.2)]"
           />
         </div>
 
@@ -214,10 +269,10 @@ export function DraftView({
               key={cat}
               type="button"
               onClick={() => setSelectedCategory(cat)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium transition ${
+              className={`rounded border px-3 py-1.5 text-xs font-bold transition ${
                 selectedCategory === cat
-                  ? 'bg-[#141413] text-white'
-                  : 'border border-[#E4E2DA] bg-white text-[#575651] hover:border-[#141413]'
+                  ? 'border-[#C89B3C] bg-[#C89B3C] text-[#010A13]'
+                  : 'border-[#24344D] bg-[#091428]/80 text-[#9AA6B8] hover:border-[#C89B3C]/60 hover:text-[#F0E6D2]'
               }`}
             >
               {cat}
@@ -227,7 +282,7 @@ export function DraftView({
             <button
               type="button"
               onClick={() => void onUnhideAll()}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E4E2DA] bg-white px-2.5 py-1.5 text-xs text-[#6E6D68] hover:border-[#141413] hover:text-[#141413]"
+              className="inline-flex items-center gap-1 rounded border border-[#24344D] bg-[#091428] px-2.5 py-1.5 text-xs text-[#8A95A5] hover:border-[#C89B3C] hover:text-[#F0E6D2]"
             >
               <RotateCcw className="h-3 w-3" />
               숨김 복구 ({hiddenIds.size})
@@ -237,51 +292,70 @@ export function DraftView({
       </div>
 
       {apiMode === 'demo' && (
-        <div className="rounded-xl border border-[#E4E2DA] bg-[#EFECE4] px-4 py-2.5 text-xs text-[#575651]">
-          현재 기본 데모 식당 목록을 표시 중입니다. Vercel 환경 변수에{' '}
-          <code className="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] text-[#141413]">
-            KAKAO_REST_API_KEY
-          </code>
-          를 추가하면 설정한 사무실 반경 내 실제 식당이 자동으로 로드됩니다.
+        <div className="rounded border border-[#785A28]/40 bg-[#091428]/70 px-4 py-2.5 text-xs text-[#9AA6B8]">
+          현재 기본 데모 식당 목록을 표시 중입니다.
         </div>
       )}
 
-      {/* Restaurant Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      {/* LoL Champion Portrait Card Grid */}
+      <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
         {filteredRestaurants.map((restaurant) => {
           const pickIndex = selectedIds.indexOf(restaurant.id);
           const isSelected = pickIndex !== -1;
           const isMaxReached = !isSelected && selectedIds.length >= room.max_picks_per_user;
+          const visual = getCategoryVisual(restaurant.category);
 
           return (
-            <div
+            <motion.div
               key={restaurant.id}
+              whileHover={!isMaxReached && !me?.ready ? { y: -4 } : undefined}
+              whileTap={!isMaxReached && !me?.ready ? { scale: 0.98 } : undefined}
               onClick={() => togglePick(restaurant.id)}
-              className={`group relative cursor-pointer rounded-xl border p-4 transition-all ${
+              className={`hex-sheen group relative flex flex-col overflow-hidden rounded-lg border transition-all ${
                 isSelected
-                  ? 'border-[#141413] bg-white ring-1 ring-[#141413]'
+                  ? 'cursor-pointer border-[#0AC8B9] bg-[#0B1B30] shadow-[0_0_24px_rgba(10,200,185,0.28)] ring-1 ring-[#0AC8B9]'
                   : isMaxReached || me?.ready
-                    ? 'border-[#EAE8E1] bg-white/50 opacity-50'
-                    : 'border-[#E4E2DA] bg-white hover:border-[#141413]'
+                    ? 'cursor-not-allowed border-[#1B283C] bg-[#07101E]/60 opacity-45'
+                    : 'cursor-pointer border-[#785A28]/45 bg-[#091428] hover:border-[#C89B3C] hover:shadow-[0_8px_24px_rgba(200,155,60,0.18)]'
               }`}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate text-[15px] font-bold tracking-tight text-[#141413]">
-                      {restaurant.name}
-                    </h3>
+              {/* Top Portrait Artwork Banner */}
+              <div
+                className={`relative flex h-24 items-center justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} px-3.5 pt-3`}
+              >
+                {/* Geometric background crest */}
+                <div
+                  className="pointer-events-none absolute -right-4 -top-4 h-24 w-24 rounded-full border opacity-20"
+                  style={{ borderColor: visual.accentHex }}
+                />
+                <div
+                  className="pointer-events-none absolute -right-1 top-3 h-16 w-16 rotate-45 border opacity-15"
+                  style={{ borderColor: visual.accentHex }}
+                />
+
+                {/* Category Sigil Emblem */}
+                <div className="relative z-10 flex flex-col items-start gap-1.5">
+                  <div
+                    className={`flex h-9 w-9 items-center justify-center rounded border ${visual.ringClass} bg-[#010A13]/65`}
+                    style={{ color: visual.accentHex }}
+                  >
+                    <SigilIcon sigil={visual.sigil} className="h-4.5 w-4.5" />
                   </div>
-                  <p className="mt-0.5 text-xs text-[#6E6D68]">
-                    {restaurant.category} · {restaurant.subCategory}
-                  </p>
+                  <span className="font-mono text-[10px] font-bold tracking-[0.16em] text-[#C89B3C]/90">
+                    {visual.code}
+                  </span>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-1.5">
+                {/* Top Right: Pick Badge or Walk Time + Hide */}
+                <div className="relative z-10 flex flex-col items-end gap-1.5 self-start">
                   {isSelected ? (
-                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#141413] font-mono text-[11px] font-bold text-white">
-                      {pickIndex + 1}
-                    </span>
+                    <motion.span
+                      initial={{ scale: 0.5, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 1 }}
+                      className="inline-flex items-center gap-1 rounded border border-[#0AC8B9] bg-[#0AC8B9] px-2 py-0.5 font-mono text-[10px] font-black tracking-wider text-[#010A13]"
+                    >
+                      PICK 0{pickIndex + 1}
+                    </motion.span>
                   ) : (
                     <button
                       type="button"
@@ -290,88 +364,113 @@ export function DraftView({
                         void onHideRestaurant(restaurant);
                       }}
                       title="목록에서 영구 숨기기"
-                      className="rounded-md p-1 text-[#A1A09A] opacity-0 transition hover:bg-[#F6F5F0] hover:text-[#D93829] group-hover:opacity-100"
+                      className="rounded border border-transparent p-1 text-[#8A95A5] opacity-0 transition hover:border-[#E84057]/50 hover:bg-[#010A13]/70 hover:text-[#E84057] group-hover:opacity-100"
                     >
                       <EyeOff className="h-3.5 w-3.5" />
                     </button>
                   )}
+                  <span className="rounded bg-[#010A13]/75 px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-[#D4CCB8]">
+                    {restaurant.walkMinutes}m
+                  </span>
                 </div>
+
+                {/* Bottom fade divider */}
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#091428] to-transparent" />
               </div>
 
-              <div className="mt-3 flex items-center justify-between gap-2 text-xs text-[#6E6D68]">
-                <div className="flex flex-wrap gap-1">
-                  {restaurant.tags.slice(0, 3).map((tag) => (
+              {/* Card Body (Champion Nameplate) */}
+              <div className="flex flex-1 flex-col justify-between px-3.5 pb-3.5 pt-2">
+                <div>
+                  <h3 className="truncate text-[15px] font-extrabold tracking-tight text-[#F0E6D2] group-hover:text-white">
+                    {restaurant.name}
+                  </h3>
+                  <p className="mt-0.5 truncate text-[11px] text-[#8A95A5]">
+                    {restaurant.category} · {restaurant.subCategory}
+                  </p>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-1 border-t border-[#1D2D44] pt-2.5">
+                  {restaurant.tags.slice(0, 2).map((tag) => (
                     <span
                       key={tag}
-                      className="rounded bg-[#F6F5F0] px-2 py-0.5 text-[11px] text-[#575651]"
+                      className="rounded border border-[#24344D] bg-[#040D1A] px-1.5 py-0.5 text-[10px] font-medium text-[#9AA6B8]"
                     >
-                      {tag}
+                      #{tag}
                     </span>
                   ))}
                 </div>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-[#6E6D68]">
-                  도보 {restaurant.walkMinutes}분
-                </span>
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>
 
       {filteredRestaurants.length === 0 && (
-        <div className="rounded-2xl border border-[#E4E2DA] bg-white py-12 text-center text-sm text-[#6E6D68]">
+        <div className="rounded-lg border border-[#24344D] bg-[#091428]/80 py-14 text-center text-sm text-[#8A95A5]">
           조건에 맞는 식당이 없습니다.
         </div>
       )}
 
-      {/* Sticky Bottom Action Dock */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E4E2DA] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-xs font-semibold text-[#6E6D68]">
-              MY PICKS {selectedIds.length}/{room.max_picks_per_user}
+      {/* LoL Client Bottom Lock-In Dock */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#C89B3C]/40 bg-[#010A13]/95 shadow-[0_-10px_30px_rgba(0,0,0,0.7)] backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+          {/* Champion Pick Slots */}
+          <div className="flex items-center gap-2 overflow-x-auto">
+            <span className="shrink-0 font-mono text-[11px] font-bold tracking-wider text-[#C89B3C]">
+              MY SLOTS
             </span>
-            {selectedRestaurants.map((r) => (
-              <span
-                key={r.id}
-                className="inline-flex items-center gap-1 rounded-full border border-[#141413] bg-[#F6F5F0] px-2.5 py-0.5 text-xs font-medium text-[#141413]"
+            {slots.map((slot, i) => (
+              <div
+                key={i}
+                className={`flex h-9 min-w-[110px] max-w-[160px] items-center justify-between gap-1.5 rounded border px-2.5 text-xs transition ${
+                  slot
+                    ? 'border-[#0AC8B9]/70 bg-[#0A1D33] text-[#F0E6D2]'
+                    : 'border-dashed border-[#2B3A4F] bg-[#050E1B] text-[#4E5C70]'
+                }`}
               >
-                {r.name}
-                {!me?.ready && (
-                  <button
-                    type="button"
-                    onClick={() => togglePick(r.id)}
-                    className="text-[#6E6D68] hover:text-[#D93829]"
-                    aria-label={`${r.name} 제거`}
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
+                {slot ? (
+                  <>
+                    <span className="truncate font-bold">{slot.name}</span>
+                    {!me?.ready && (
+                      <button
+                        type="button"
+                        onClick={() => togglePick(slot.id)}
+                        className="shrink-0 text-[#8A95A5] hover:text-[#E84057]"
+                        aria-label={`${slot.name} 제거`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <span className="font-mono text-[10px]">EMPTY 0{i + 1}</span>
                 )}
-              </span>
+              </div>
             ))}
           </div>
 
-          <div className="flex items-center gap-2">
+          {/* Lock-In & Start Ban Actions */}
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               disabled={isUpdating || (!me?.ready && selectedIds.length === 0)}
               onClick={() => void handleToggleReady()}
-              className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+              className={`rounded border px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-35 ${
                 me?.ready
-                  ? 'border border-[#141413] bg-white text-[#141413] hover:bg-[#F6F5F0]'
-                  : 'bg-[#141413] text-white hover:bg-[#2B2B29]'
+                  ? 'border-[#0AC8B9] bg-[#0AC8B9]/15 text-[#0AC8B9] hover:bg-[#0AC8B9]/25'
+                  : 'border-[#C89B3C] bg-gradient-to-b from-[#C89B3C] to-[#9A7426] text-[#010A13] shadow-[0_0_16px_rgba(200,155,60,0.3)] hover:brightness-110'
               }`}
             >
-              {me?.ready ? '선택 수정' : '선택 완료'}
+              {me?.ready ? '선택 수정' : 'LOCK IN (선택 완료)'}
             </button>
 
             <button
               type="button"
               disabled={isUpdating || uniqueNominatedCount < 2}
               onClick={() => void onStartBanPhase()}
-              className="rounded-xl bg-[#D93829] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#B92B1E] disabled:cursor-not-allowed disabled:opacity-35"
+              className="rounded border border-[#E84057] bg-gradient-to-b from-[#E84057] to-[#A61B2E] px-5 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-white shadow-[0_0_18px_rgba(232,64,87,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
             >
-              BAN 시작 ({uniqueNominatedCount}곳)
+              BAN PHASE 시작 ({uniqueNominatedCount})
             </button>
           </div>
         </div>

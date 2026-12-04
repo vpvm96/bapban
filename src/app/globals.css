@@ -1,25 +1,34 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f6f5f0;
-  --surface: #ffffff;
-  --ink: #141413;
-  --muted: #6e6d68;
-  --line: #e4e2da;
-  --accent: #d93829;
+  --hex-bg: #010a13;
+  --hex-surface: #091428;
+  --hex-surface-elevated: #0e1c36;
+  --hex-gold: #c89b3c;
+  --hex-gold-bright: #f0e6d2;
+  --hex-gold-dim: #785a28;
+  --hex-cyan: #0ac8b9;
+  --hex-crimson: #e84057;
+  --hex-crimson-dark: #7a1422;
+  --hex-muted: #8a95a5;
 }
 
 body {
-  background-color: var(--bg);
-  color: var(--ink);
+  background-color: var(--hex-bg);
+  background-image:
+    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(10, 200, 185, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 85% 10%, rgba(200, 155, 60, 0.1), transparent 55%),
+    linear-gradient(180deg, #010a13 0%, #051120 45%, #010a13 100%);
+  background-attachment: fixed;
+  color: var(--hex-gold-bright);
   font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
   min-height: 100vh;
   -webkit-font-smoothing: antialiased;
 }
 
 ::selection {
-  background: #141413;
-  color: #f6f5f0;
+  background: #c89b3c;
+  color: #010a13;
 }
 
 ::-webkit-scrollbar {
@@ -27,12 +36,77 @@ body {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #040d18;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d4d1c7;
-  border-radius: 9999px;
+  background: #2b3a4f;
+  border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a499;
+  background: #c89b3c;
+}
+
+/* Hextech card sheen sweep on hover */
+.hex-sheen {
+  position: relative;
+  overflow: hidden;
+}
+.hex-sheen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 30%,
+    rgba(240, 230, 210, 0.14) 48%,
+    rgba(200, 155, 60, 0.22) 52%,
+    transparent 70%
+  );
+  transform: translateX(-130%);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.hex-sheen:hover::after {
+  transform: translateX(130%);
+}
+
+/* Impact screen shake when a ban lands */
+@keyframes arena-shake {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  15% { transform: translate3d(-5px, 3px, 0); }
+  30% { transform: translate3d(5px, -3px, 0); }
+  45% { transform: translate3d(-4px, -2px, 0); }
+  65% { transform: translate3d(3px, 2px, 0); }
+  85% { transform: translate3d(-1px, 0, 0); }
+}
+.animate-arena-shake {
+  animation: arena-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Shield shatter flash */
+@keyframes shield-flash {
+  0% { opacity: 0.95; transform: scale(0.92); }
+  50% { opacity: 0.7; transform: scale(1.06); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+.animate-shield-flash {
+  animation: shield-flash 0.55s ease-out forwards;
+}
+
+/* Slow rotating targeting reticle on hover */
+@keyframes spin-slow {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+.animate-spin-slow {
+  animation: spin-slow 9s linear infinite;
+}
+
+/* Subtle gold glow pulse */
+@keyframes hex-pulse {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(232, 64, 87, 0.45), 0 0 22px rgba(232, 64, 87, 0.22); }
+  50% { box-shadow: 0 0 0 1px rgba(232, 64, 87, 0.85), 0 0 36px rgba(232, 64, 87, 0.42); }
+}
+.animate-turn-glow {
+  animation: hex-pulse 2s ease-in-out infinite;
 }

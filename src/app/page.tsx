@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MapPin, RotateCcw, Volume2, VolumeX, Search, Check, History } from 'lucide-react';
+import { MapPin, RotateCcw, Volume2, VolumeX, Search, Check, History, Swords } from 'lucide-react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { generateUserId } from '@/lib/game-engine';
 import { playBanSound, playShieldBreakSound } from '@/lib/sound';
@@ -294,16 +294,21 @@ export default function HomePage() {
 
   return (
     <div className="min-h-screen">
-      {/* Minimal Editorial Top Header */}
-      <header className="sticky top-0 z-30 border-b border-[#E4E2DA] bg-[#F6F5F0]/90 backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+      {/* Hextech Game Client Top Header */}
+      <header className="sticky top-0 z-30 border-b border-[#C89B3C]/35 bg-[#010A13]/90 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="font-mono text-lg font-black tracking-tight text-[#141413]">
-              BAPBAN
-            </span>
+            <div className="flex items-center gap-2">
+              <div className="flex h-7 w-7 items-center justify-center rounded border border-[#C89B3C] bg-[#091428] text-[#C89B3C]">
+                <Swords className="h-4 w-4" />
+              </div>
+              <span className="font-mono text-lg font-black tracking-[0.12em] text-[#F0E6D2]">
+                BAP<span className="text-[#E84057]">BAN</span>
+              </span>
+            </div>
             {todayDate && (
-              <span className="hidden rounded-full border border-[#DCD9CE] bg-white px-2.5 py-0.5 font-mono text-[11px] text-[#6E6D68] sm:inline-block">
-                {todayDate} · 매일 자동 초기화
+              <span className="hidden rounded border border-[#24344D] bg-[#091428] px-2.5 py-0.5 font-mono text-[11px] text-[#8A95A5] sm:inline-block">
+                {todayDate} · DAILY ARENA
               </span>
             )}
           </div>
@@ -316,11 +321,11 @@ export default function HomePage() {
                   setShowOfficeModal(true);
                   void handleSearchLocations('');
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#E4E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#141413] transition hover:border-[#141413]"
+                className="inline-flex items-center gap-1.5 rounded border border-[#785A28]/60 bg-[#091428] px-2.5 py-1.5 text-xs font-semibold text-[#F0E6D2] transition hover:border-[#C89B3C]"
               >
-                <MapPin className="h-3.5 w-3.5 text-[#D93829]" />
+                <MapPin className="h-3.5 w-3.5 text-[#E84057]" />
                 <span className="max-w-[96px] truncate sm:max-w-none">{office.office_name}</span>
-                <span className="hidden font-mono text-[11px] text-[#6E6D68] sm:inline">
+                <span className="hidden font-mono text-[11px] text-[#C89B3C] sm:inline">
                   {office.radius}m
                 </span>
               </button>
@@ -329,7 +334,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setShowHistory((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E4E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#575651] transition hover:border-[#141413] hover:text-[#141413]"
+              className="inline-flex items-center gap-1 rounded border border-[#24344D] bg-[#091428] px-2.5 py-1.5 text-xs font-semibold text-[#9AA6B8] transition hover:border-[#C89B3C] hover:text-[#F0E6D2]"
               title="최근 점심 기록"
             >
               <History className="h-3.5 w-3.5" />
@@ -339,7 +344,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setConfirmReset(true)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#E4E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#575651] transition hover:border-[#D93829] hover:text-[#D93829]"
+              className="inline-flex items-center gap-1 rounded border border-[#24344D] bg-[#091428] px-2.5 py-1.5 text-xs font-semibold text-[#9AA6B8] transition hover:border-[#E84057] hover:text-[#FF4655]"
               title="오늘 밴픽 초기화"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -353,7 +358,7 @@ export default function HomePage() {
                   setNicknameInput(nickname);
                   setShowNicknameModal(true);
                 }}
-                className="hidden rounded-lg border border-[#E4E2DA] bg-white px-2.5 py-1.5 text-xs font-medium text-[#141413] hover:border-[#141413] sm:inline-block"
+                className="hidden rounded border border-[#0AC8B9]/50 bg-[#0AC8B9]/10 px-2.5 py-1.5 text-xs font-bold text-[#B5FAF3] transition hover:border-[#0AC8B9] sm:inline-block"
               >
                 {nickname}
               </button>
@@ -362,7 +367,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setMuted((m) => !m)}
-              className="rounded-lg border border-[#E4E2DA] bg-white p-1.5 text-[#575651] transition hover:border-[#141413] hover:text-[#141413]"
+              className="rounded border border-[#24344D] bg-[#091428] p-1.5 text-[#9AA6B8] transition hover:border-[#C89B3C] hover:text-[#F0E6D2]"
               aria-label={muted ? '효과음 켜기' : '효과음 끄기'}
             >
               {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
@@ -371,29 +376,39 @@ export default function HomePage() {
         </div>
       </header>
 
-      {/* Stepper Bar */}
-      <div className="border-b border-[#E4E2DA] bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-6 px-4 py-2.5 text-xs sm:px-6">
+      {/* LoL Match Phase Stepper Bar */}
+      <div className="border-b border-[#1D2D44] bg-[#040D1A]/85">
+        <div className="mx-auto flex max-w-6xl items-center gap-6 px-4 py-2.5 text-xs sm:px-6">
           {[
-            { num: '01', label: '후보 선택' },
-            { num: '02', label: '턴제 밴' },
-            { num: '03', label: '오늘의 점심' },
+            { num: '01', label: 'CHAMPION DRAFT' },
+            { num: '02', label: 'SURVIVAL BAN' },
+            { num: '03', label: 'VICTORY PICK' },
           ].map((step, idx) => {
             const active = stepIndex === idx + 1;
             const passed = stepIndex > idx + 1;
             return (
               <div
                 key={step.num}
-                className={`flex items-center gap-1.5 ${
+                className={`flex items-center gap-2 font-mono tracking-wider ${
                   active
-                    ? 'font-bold text-[#141413]'
+                    ? 'font-black text-[#C89B3C]'
                     : passed
-                      ? 'text-[#6E6D68]'
-                      : 'text-[#B4B2AA]'
+                      ? 'text-[#0AC8B9]'
+                      : 'text-[#475569]'
                 }`}
               >
-                <span className="font-mono text-[11px]">{step.num}</span>
-                <span>{step.label}</span>
+                <span
+                  className={`flex h-5 w-5 items-center justify-center rounded-sm border text-[10px] ${
+                    active
+                      ? 'border-[#C89B3C] bg-[#C89B3C]/20 text-[#F0E6D2]'
+                      : passed
+                        ? 'border-[#0AC8B9]/60 bg-[#0AC8B9]/15 text-[#0AC8B9]'
+                        : 'border-[#24344D] text-[#475569]'
+                  }`}
+                >
+                  {step.num}
+                </span>
+                <span className="text-[11px]">{step.label}</span>
               </div>
             );
           })}
@@ -402,31 +417,33 @@ export default function HomePage() {
 
       {/* Collapsible Lunch History */}
       {showHistory && (
-        <div className="border-b border-[#E4E2DA] bg-[#EFECE4]">
-          <div className="mx-auto max-w-5xl px-4 py-4 sm:px-6">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-semibold text-[#141413]">최근 선정된 점심</span>
+        <div className="border-b border-[#C89B3C]/30 bg-[#061121]">
+          <div className="mx-auto max-w-6xl px-4 py-4 sm:px-6">
+            <div className="mb-2.5 flex items-center justify-between">
+              <span className="font-mono text-xs font-bold uppercase tracking-wider text-[#C89B3C]">
+                MATCH HISTORY · 최근 점심 기록
+              </span>
               <button
                 type="button"
                 onClick={() => setShowHistory(false)}
-                className="text-xs text-[#6E6D68] hover:text-[#141413]"
+                className="text-xs text-[#8A95A5] hover:text-[#F0E6D2]"
               >
                 닫기
               </button>
             </div>
             {history.length === 0 ? (
-              <p className="text-xs text-[#6E6D68]">아직 기록된 점심이 없습니다.</p>
+              <p className="text-xs text-[#6B7A8F]">아직 기록된 점심이 없습니다.</p>
             ) : (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {history.map((h) => (
                   <div
                     key={h.id}
-                    className="rounded-lg border border-[#E4E2DA] bg-white px-3 py-2 text-xs"
+                    className="rounded border border-[#24344D] bg-[#091428] px-3 py-2 text-xs"
                   >
-                    <div className="truncate font-semibold text-[#141413]">{h.restaurant_name}</div>
-                    <div className="mt-0.5 flex items-center justify-between text-[11px] text-[#6E6D68]">
+                    <div className="truncate font-bold text-[#F0E6D2]">{h.restaurant_name}</div>
+                    <div className="mt-0.5 flex items-center justify-between text-[11px] text-[#8A95A5]">
                       <span>{h.category}</span>
-                      <span className="font-mono">{h.played_at.slice(5)}</span>
+                      <span className="font-mono text-[#C89B3C]">{h.played_at.slice(5)}</span>
                     </div>
                   </div>
                 ))}
@@ -437,10 +454,10 @@ export default function HomePage() {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-5xl px-4 py-6 sm:px-6">
+      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
         {loading || !room ? (
-          <div className="py-24 text-center text-sm text-[#6E6D68]">
-            오늘의 점심 보드를 불러오는 중...
+          <div className="py-24 text-center font-mono text-sm tracking-wider text-[#8A95A5]">
+            LOADING BAPBAN ARENA...
           </div>
         ) : (
           <>
@@ -484,19 +501,19 @@ export default function HomePage() {
 
       {/* Nickname Modal */}
       {showNicknameModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/40 p-4 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/80 p-4 backdrop-blur-sm">
           <form
             onSubmit={(e) => void handleConfirmNickname(e)}
-            className="w-full max-w-sm rounded-2xl border border-[#E4E2DA] bg-white p-6 shadow-xl"
+            className="w-full max-w-sm rounded-lg border border-[#C89B3C]/60 bg-[#091428] p-6 shadow-[0_0_40px_rgba(0,0,0,0.8)]"
           >
-            <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#6E6D68]">
-              BAPBAN OFFICE
+            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#C89B3C]">
+              SUMMONER LOGIN
             </p>
-            <h2 className="mt-1 text-xl font-bold tracking-tight text-[#141413]">
-              사용할 닉네임을 입력해 주세요
+            <h2 className="mt-1.5 text-xl font-black tracking-tight text-[#F0E6D2]">
+              닉네임을 입력해 주세요
             </h2>
-            <p className="mt-1 text-xs text-[#6E6D68]">
-              접속한 모든 팀원이 오늘의 점심 보드를 실시간으로 공유합니다.
+            <p className="mt-1 text-xs text-[#8A95A5]">
+              접속한 모든 팀원이 오늘의 밴픽 아레나를 실시간으로 공유합니다.
             </p>
             <input
               type="text"
@@ -504,22 +521,22 @@ export default function HomePage() {
               maxLength={12}
               value={nicknameInput}
               onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder="예: 레오, 민수"
-              className="mt-4 w-full rounded-xl border border-[#D4D1C7] bg-[#F6F5F0] px-4 py-3 text-sm font-semibold text-[#141413] outline-none focus:border-[#141413] focus:bg-white"
+              placeholder="닉네임을 적어주세요"
+              className="mt-4 w-full rounded border border-[#785A28]/70 bg-[#010A13] px-4 py-3 text-sm font-semibold text-[#F0E6D2] placeholder-[#5B687A] outline-none focus:border-[#C89B3C]"
             />
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-5 flex justify-end gap-2">
               {nickname && (
                 <button
                   type="button"
                   onClick={() => setShowNicknameModal(false)}
-                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-[#6E6D68] hover:text-[#141413]"
+                  className="rounded border border-[#24344D] px-4 py-2 text-sm font-semibold text-[#8A95A5] hover:text-[#F0E6D2]"
                 >
                   취소
                 </button>
               )}
               <button
                 type="submit"
-                className="rounded-xl bg-[#141413] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2B2B29]"
+                className="rounded border border-[#F0E6D2]/40 bg-gradient-to-b from-[#C89B3C] to-[#946E22] px-5 py-2 text-sm font-black text-[#010A13] hover:brightness-110"
               >
                 입장하기
               </button>
@@ -530,17 +547,17 @@ export default function HomePage() {
 
       {/* Reset Confirm Modal */}
       {confirmReset && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-sm rounded-2xl border border-[#E4E2DA] bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-[#141413]">오늘의 밴픽을 초기화할까요?</h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#6E6D68]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-lg border border-[#E84057]/60 bg-[#091428] p-6 shadow-[0_0_40px_rgba(0,0,0,0.8)]">
+            <h3 className="text-lg font-black text-[#F0E6D2]">오늘의 밴픽을 초기화할까요?</h3>
+            <p className="mt-1.5 text-xs leading-relaxed text-[#8A95A5]">
               현재 선택된 후보와 BAN 기록이 모두 초기화되고, 참여자들은 유지된 채 처음(후보 선택)부터 다시 시작합니다.
             </p>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="rounded-xl border border-[#E4E2DA] px-4 py-2 text-sm font-medium text-[#575651] hover:border-[#141413]"
+                className="rounded border border-[#24344D] px-4 py-2 text-sm font-semibold text-[#9AA6B8] hover:border-[#C89B3C] hover:text-[#F0E6D2]"
               >
                 취소
               </button>
@@ -548,7 +565,7 @@ export default function HomePage() {
                 type="button"
                 disabled={isUpdating}
                 onClick={() => void handleResetToday()}
-                className="rounded-xl bg-[#D93829] px-4 py-2 text-sm font-semibold text-white hover:bg-[#B92B1E]"
+                className="rounded border border-[#FF4655] bg-[#E84057] px-4 py-2 text-sm font-bold text-white hover:brightness-110"
               >
                 초기화
               </button>
@@ -559,30 +576,30 @@ export default function HomePage() {
 
       {/* Office Location Modal */}
       {showOfficeModal && office && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#141413]/40 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-lg rounded-2xl border border-[#E4E2DA] bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-lg rounded-lg border border-[#C89B3C]/60 bg-[#091428] p-6 shadow-[0_0_40px_rgba(0,0,0,0.8)]">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-[#141413]">사무실 기준 위치 설정</h3>
+              <h3 className="text-lg font-black text-[#F0E6D2]">사무실 기준 위치 설정</h3>
               <button
                 type="button"
                 onClick={() => setShowOfficeModal(false)}
-                className="text-xs text-[#6E6D68] hover:text-[#141413]"
+                className="text-xs text-[#8A95A5] hover:text-[#F0E6D2]"
               >
                 닫기
               </button>
             </div>
 
             <div className="mt-4 flex items-center gap-1.5">
-              <span className="mr-1 text-xs text-[#6E6D68]">반경:</span>
+              <span className="mr-1 text-xs text-[#8A95A5]">반경:</span>
               {[300, 500, 800, 1000].map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => void handleChangeRadius(r)}
-                  className={`rounded-lg px-2.5 py-1 font-mono text-xs font-medium ${
+                  className={`rounded border px-2.5 py-1 font-mono text-xs font-bold ${
                     office.radius === r
-                      ? 'bg-[#141413] text-white'
-                      : 'border border-[#E4E2DA] bg-[#F6F5F0] text-[#575651]'
+                      ? 'border-[#C89B3C] bg-[#C89B3C] text-[#010A13]'
+                      : 'border-[#24344D] bg-[#010A13] text-[#8A95A5] hover:text-[#F0E6D2]'
                   }`}
                 >
                   {r}m
@@ -598,19 +615,19 @@ export default function HomePage() {
               className="mt-4 flex gap-2"
             >
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#8C8B85]" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#785A28]" />
                 <input
                   type="text"
                   value={locationQuery}
                   onChange={(e) => setLocationQuery(e.target.value)}
                   placeholder="역 이름이나 주소 검색 (예: 강남역, 판교역)"
-                  className="w-full rounded-xl border border-[#D4D1C7] bg-[#F6F5F0] py-2.5 pl-9 pr-3 text-sm text-[#141413] outline-none focus:border-[#141413] focus:bg-white"
+                  className="w-full rounded border border-[#785A28]/60 bg-[#010A13] py-2.5 pl-9 pr-3 text-sm text-[#F0E6D2] placeholder-[#5B687A] outline-none focus:border-[#C89B3C]"
                 />
               </div>
               <button
                 type="submit"
                 disabled={searchingLoc}
-                className="rounded-xl bg-[#141413] px-4 py-2 text-sm font-semibold text-white hover:bg-[#2B2B29]"
+                className="rounded border border-[#C89B3C] bg-[#C89B3C] px-4 py-2 text-sm font-black text-[#010A13] hover:brightness-110"
               >
                 검색
               </button>
@@ -622,13 +639,13 @@ export default function HomePage() {
                   key={`${loc.name}-${loc.x}-${loc.y}`}
                   type="button"
                   onClick={() => void handleSelectOfficeLocation(loc)}
-                  className="flex w-full items-center justify-between rounded-xl border border-[#ECEAE2] bg-[#F6F5F0]/60 px-4 py-3 text-left transition hover:border-[#141413] hover:bg-white"
+                  className="flex w-full items-center justify-between rounded border border-[#1E2E47] bg-[#040D1A] px-4 py-3 text-left transition hover:border-[#C89B3C] hover:bg-[#0C1B33]"
                 >
                   <div>
-                    <div className="text-sm font-semibold text-[#141413]">{loc.name}</div>
-                    <div className="text-xs text-[#6E6D68]">{loc.address}</div>
+                    <div className="text-sm font-bold text-[#F0E6D2]">{loc.name}</div>
+                    <div className="text-xs text-[#8A95A5]">{loc.address}</div>
                   </div>
-                  {office.office_name === loc.name && <Check className="h-4 w-4 text-[#141413]" />}
+                  {office.office_name === loc.name && <Check className="h-4 w-4 text-[#0AC8B9]" />}
                 </button>
               ))}
             </div>
