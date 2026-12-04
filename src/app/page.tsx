@@ -41,15 +41,21 @@ export default function HomePage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
 
   const prevLogCountRef = useRef<number>(0);
 
   // 1. Load identity & today's shared daily session
   const fetchDailySession = useCallback(async () => {
+    setLoading(true);
+    setLoadError('');
     try {
       const res = await fetch('/api/session', { cache: 'no-store' });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setLoadError('서버에서 오늘의 세션을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.');
+        return;
+      }
       const data = (await res.json()) as {
         date: string;
         room: LunchRoom;
@@ -63,6 +69,8 @@ export default function HomePage() {
       setHiddenIds(new Set(data.hiddenIds));
       setHistory(data.history);
       prevLogCountRef.current = data.room.ban_logs?.length ?? 0;
+    } catch {
+      setLoadError('네트워크 연결을 확인한 뒤 다시 시도해 주세요.');
     } finally {
       setLoading(false);
     }
@@ -455,9 +463,25 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        {loading || !room ? (
+        {loading ? (
           <div className="py-24 text-center font-mono text-sm tracking-wider text-[#8A95A5]">
             LOADING BAPBAN ARENA...
+          </div>
+        ) : loadError || !room ? (
+          <div className="mx-auto max-w-md rounded-lg border border-[#E84057]/50 bg-[#091428] p-8 text-center">
+            <p className="font-mono text-xs font-bold uppercase tracking-[0.2em] text-[#E84057]">
+              CONNECTION ERROR
+            </p>
+            <p className="mt-2 text-sm text-[#D4CCB8]">
+              {loadError || '오늘의 아레나를 불러오지 못했습니다.'}
+            </p>
+            <button
+              type="button"
+              onClick={() => void fetchDailySession()}
+              className="mt-5 rounded border border-[#C89B3C] bg-[#C89B3C] px-5 py-2 font-mono text-xs font-black uppercase tracking-wider text-[#010A13] hover:brightness-110"
+            >
+              다시 시도
+            </button>
           </div>
         ) : (
           <>

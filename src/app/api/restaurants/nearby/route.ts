@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
         headers: {
           Authorization: `KakaoAK ${kakaoKey}`,
         },
-        next: { revalidate: 300 },
+        next: { revalidate: 3600 },
       });
 
       if (!res.ok) {
@@ -85,10 +85,17 @@ export async function GET(request: NextRequest) {
       if (data.meta.is_end) break;
     }
 
-    return NextResponse.json({
-      mode: 'kakao',
-      restaurants: results,
-    });
+    return NextResponse.json(
+      {
+        mode: 'kakao',
+        restaurants: results,
+      },
+      {
+        headers: {
+          'Cache-Control': 'public, s-maxage=1800, stale-while-revalidate=3600',
+        },
+      }
+    );
   } catch {
     return NextResponse.json(
       {
