@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
   EyeOff,
@@ -30,6 +30,7 @@ interface DraftViewProps {
   apiMode: 'kakao' | 'demo';
   muted: boolean;
   isUpdating: boolean;
+  pendingAction: 'pick' | 'start_ban' | 'ban' | 'reset' | null;
   onSavePicks: (pickedIds: string[], ready: boolean) => Promise<void>;
   onHideRestaurant: (restaurant: Restaurant) => Promise<void>;
   onUnhideAll: () => Promise<void>;
@@ -71,6 +72,7 @@ export function DraftView({
   apiMode,
   muted,
   isUpdating,
+  pendingAction,
   onSavePicks,
   onHideRestaurant,
   onUnhideAll,
@@ -192,9 +194,54 @@ export function DraftView({
   };
 
   const slots = Array.from({ length: room.max_picks_per_user }, (_, i) => selectedRestaurants[i] ?? null);
+  const isLockingIn = pendingAction === 'pick';
+  const isStartingBan = pendingAction === 'start_ban';
 
   return (
     <div className="space-y-6 pb-32">
+      {/* Hextech Transition Overlay when entering BAN Phase */}
+      <AnimatePresence>
+        {isStartingBan && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/85 px-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+              className="relative flex w-full max-w-sm flex-col items-center overflow-hidden rounded-xl border border-[#E84057]/60 bg-[#091428]/95 px-8 py-10 text-center shadow-[0_0_60px_rgba(232,64,87,0.3)]"
+            >
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FF4655] to-transparent" />
+              <div className="relative flex h-20 w-20 items-center justify-center">
+                <div className="animate-spin-slow absolute inset-0 rounded-full border border-dashed border-[#FF4655]/75" />
+                <div className="animate-spin-reverse-slow absolute inset-2.5 rounded-full border border-[#C89B3C]/55" />
+                <div className="relative flex h-11 w-11 rotate-45 items-center justify-center rounded-lg border-2 border-[#FF4655] bg-[#16050A] shadow-[0_0_24px_rgba(255,70,85,0.5)]">
+                  <Swords className="h-5 w-5 -rotate-45 text-[#F0E6D2]" />
+                </div>
+              </div>
+
+              <p className="mt-5 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-[#FF4655]">
+                ENTERING SURVIVAL BAN
+              </p>
+              <h3 className="mt-1.5 text-lg font-black tracking-tight text-[#F0E6D2]">
+                밴 페이즈 아레나 진입 중...
+              </h3>
+              <p className="mt-1.5 text-xs text-[#8A95A5]">
+                후보 식당 {uniqueNominatedCount}곳과 턴 순서를 세팅하고 있습니다.
+              </p>
+
+              <div className="mt-6 h-1.5 w-full overflow-hidden rounded-full bg-[#010A13] p-[1px] ring-1 ring-[#2B1D28]">
+                <div className="animate-hex-scan h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#FF4655] to-[#C89B3C] shadow-[0_0_12px_rgba(255,70,85,0.6)]" />
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
       {/* Hextech Champion Select Header Panel */}
       <section className="relative overflow-hidden rounded-lg border border-[#C89B3C]/40 bg-[#091428]/90 p-5 shadow-[0_0_30px_rgba(0,0,0,0.45)] sm:p-6">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#C89B3C] to-transparent" />
@@ -500,22 +547,34 @@ export function DraftView({
               type="button"
               disabled={isUpdating || (!me?.ready && selectedIds.length === 0)}
               onClick={() => void handleToggleReady()}
-              className={`rounded border px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed disabled:opacity-35 ${
-                me?.ready
-                  ? 'border-[#0AC8B9] bg-[#0AC8B9]/15 text-[#0AC8B9] hover:bg-[#0AC8B9]/25'
-                  : 'border-[#C89B3C] bg-gradient-to-b from-[#C89B3C] to-[#9A7426] text-[#010A13] shadow-[0_0_16px_rgba(200,155,60,0.3)] hover:brightness-110'
+              className={`inline-flex items-center justify-center gap-1.5 rounded border px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed ${
+                isLockingIn
+                  ? 'border-[#C89B3C] bg-[#C89B3C]/25 text-[#F0E6D2] opacity-90'
+                  : me?.ready
+                    ? 'border-[#0AC8B9] bg-[#0AC8B9]/15 text-[#0AC8B9] hover:bg-[#0AC8B9]/25 disabled:opacity-35'
+                    : 'border-[#C89B3C] bg-gradient-to-b from-[#C89B3C] to-[#9A7426] text-[#010A13] shadow-[0_0_16px_rgba(200,155,60,0.3)] hover:brightness-110 disabled:opacity-35'
               }`}
             >
-              {me?.ready ? '선택 수정' : 'LOCK IN (선택 완료)'}
+              {isLockingIn && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {isLockingIn
+                ? me?.ready
+                  ? '잠금 해제 중...'
+                  : 'LOCKING IN...'
+                : me?.ready
+                  ? '선택 수정'
+                  : 'LOCK IN (선택 완료)'}
             </button>
 
             <button
               type="button"
               disabled={isUpdating || uniqueNominatedCount < 2}
               onClick={() => void onStartBanPhase()}
-              className="rounded border border-[#E84057] bg-gradient-to-b from-[#E84057] to-[#A61B2E] px-5 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-white shadow-[0_0_18px_rgba(232,64,87,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
+              className={`inline-flex items-center justify-center gap-1.5 rounded border border-[#E84057] bg-gradient-to-b from-[#E84057] to-[#A61B2E] px-5 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-white shadow-[0_0_18px_rgba(232,64,87,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed ${
+                isStartingBan ? 'opacity-90' : 'disabled:opacity-35'
+              }`}
             >
-              BAN PHASE 시작 ({uniqueNominatedCount})
+              {isStartingBan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {isStartingBan ? 'ARENA 진입 중...' : `BAN PHASE 시작 (${uniqueNominatedCount})`}
             </button>
           </div>
         </div>

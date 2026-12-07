@@ -19,6 +19,7 @@ import {
   Eye,
   EyeOff,
   ShoppingBag,
+  Loader2,
 } from 'lucide-react';
 import type {
   AuthUser,
@@ -48,6 +49,7 @@ interface BanArenaViewProps {
   authUser: AuthUser | null;
   muted: boolean;
   isUpdating: boolean;
+  pendingAction: 'pick' | 'start_ban' | 'ban' | 'reset' | null;
   onBanRestaurant: (restaurantId: string, isAuto?: boolean) => Promise<void>;
   onUseItem: (itemKey: ItemKey, restaurantId: string) => Promise<UseItemResult>;
   onOpenShop: () => void;
@@ -288,6 +290,7 @@ export function BanArenaView({
   authUser,
   muted,
   isUpdating,
+  pendingAction,
   onBanRestaurant,
   onUseItem,
   onOpenShop,
@@ -1152,15 +1155,26 @@ export function BanArenaView({
                   disabled={!activeSelectedNomination || isUpdating}
                   onClick={() => void handleConfirmBan()}
                   className={`inline-flex min-w-[164px] items-center justify-center gap-2 rounded border px-6 py-3 font-mono text-sm font-black uppercase tracking-[0.16em] transition ${
-                    activeSelectedNomination
-                      ? 'border-[#FF7A85] bg-gradient-to-b from-[#FF4655] to-[#B51D2B] text-white shadow-[0_0_24px_rgba(255,70,85,0.55)] hover:brightness-110 active:scale-95'
-                      : 'cursor-not-allowed border-[#24344D] bg-[#0B1626] text-[#475569]'
+                    pendingAction === 'ban'
+                      ? 'cursor-wait border-[#FF7A85] bg-gradient-to-b from-[#FF4655]/85 to-[#B51D2B]/85 text-white shadow-[0_0_20px_rgba(255,70,85,0.4)]'
+                      : activeSelectedNomination
+                        ? 'border-[#FF7A85] bg-gradient-to-b from-[#FF4655] to-[#B51D2B] text-white shadow-[0_0_24px_rgba(255,70,85,0.55)] hover:brightness-110 active:scale-95'
+                        : 'cursor-not-allowed border-[#24344D] bg-[#0B1626] text-[#475569]'
                   }`}
                 >
-                  <Lock className="h-4 w-4" />
-                  {activeSelectedNomination && activeSelectedNomination.shield > 0
-                    ? '쉴드 파괴 확정'
-                    : 'BAN 확정'}
+                  {pendingAction === 'ban' ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      BAN 처리 중...
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="h-4 w-4" />
+                      {activeSelectedNomination && activeSelectedNomination.shield > 0
+                        ? '쉴드 파괴 확정'
+                        : 'BAN 확정'}
+                    </>
+                  )}
                 </button>
               )}
             </div>

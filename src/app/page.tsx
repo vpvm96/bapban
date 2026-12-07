@@ -69,6 +69,7 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'pick' | 'start_ban' | 'ban' | 'reset' | null>(null);
 
   const prevLogCountRef = useRef<number>(0);
 
@@ -214,7 +215,11 @@ export default function HomePage() {
   }, [officeX, officeY, officeRadius]);
 
   const callSessionApi = useCallback(async (payload: Record<string, unknown>) => {
+    const act = payload.action;
+    const trackedAction =
+      act === 'pick' || act === 'start_ban' || act === 'ban' || act === 'reset' ? act : null;
     setIsUpdating(true);
+    setPendingAction(trackedAction);
     try {
       const res = await fetch('/api/session', {
         method: 'POST',
@@ -230,6 +235,7 @@ export default function HomePage() {
       }
     } finally {
       setIsUpdating(false);
+      setPendingAction(null);
     }
   }, [refreshAuthUser]);
 
@@ -728,6 +734,7 @@ export default function HomePage() {
                 apiMode={apiMode}
                 muted={muted}
                 isUpdating={isUpdating}
+                pendingAction={pendingAction}
                 onSavePicks={handleSavePicks}
                 onHideRestaurant={handleHideRestaurant}
                 onUnhideAll={handleUnhideAll}
@@ -744,6 +751,7 @@ export default function HomePage() {
                 authUser={authUser}
                 muted={muted}
                 isUpdating={isUpdating}
+                pendingAction={pendingAction}
                 onBanRestaurant={handleBanRestaurant}
                 onUseItem={handleUseItem}
                 onOpenShop={() => {
