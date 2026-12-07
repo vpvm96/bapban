@@ -14,6 +14,7 @@ import {
   ShoppingBag,
   LogOut,
   LogIn,
+  Pencil,
 } from 'lucide-react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 import { playBanSound, playShieldBreakSound } from '@/lib/sound';
@@ -52,6 +53,10 @@ export default function HomePage() {
   const [authChecked, setAuthChecked] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
+  const [showNicknameModal, setShowNicknameModal] = useState(false);
+  const [nicknameInput, setNicknameInput] = useState('');
+  const [nicknameError, setNicknameError] = useState('');
+  const [savingNickname, setSavingNickname] = useState(false);
 
   const [showOfficeModal, setShowOfficeModal] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
@@ -238,7 +243,42 @@ export default function HomePage() {
     await fetch('/api/auth/logout', { method: 'POST' });
     setAuthUser(null);
     setShowShopModal(false);
+    setShowNicknameModal(false);
     setShowAuthModal(true);
+  };
+
+  const handleSaveNickname = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = nicknameInput.trim().slice(0, 12);
+    if (!clean) {
+      setNicknameError('닉네임을 입력해 주세요.');
+      return;
+    }
+    setSavingNickname(true);
+    setNicknameError('');
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: clean }),
+      });
+      const data = (await res.json()) as {
+        user?: AuthUser;
+        room?: LunchRoom | null;
+        error?: string;
+      };
+      if (!res.ok || !data.user) {
+        setNicknameError(data.error ?? '닉네임 변경에 실패했습니다.');
+        return;
+      }
+      setAuthUser(data.user);
+      if (data.room) setRoom(data.room);
+      setShowNicknameModal(false);
+    } catch {
+      setNicknameError('네트워크 오류가 발생했습니다.');
+    } finally {
+      setSavingNickname(false);
+    }
   };
 
   const handleSearchRestaurantsRemote = useCallback(
@@ -474,9 +514,19 @@ export default function HomePage() {
                   <ShoppingBag className="ml-0.5 hidden h-3.5 w-3.5 text-[#C89B3C] sm:inline" />
                 </button>
 
-                <span className="hidden rounded border border-[#0AC8B9]/50 bg-[#0AC8B9]/10 px-2.5 py-1.5 text-xs font-bold text-[#B5FAF3] sm:inline-block">
-                  {authUser.nickname}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNicknameInput(authUser.nickname);
+                    setNicknameError('');
+                    setShowNicknameModal(true);
+                  }}
+                  title="닉네임 변경"
+                  className="inline-flex items-center gap-1 rounded border border-[#0AC8B9]/50 bg-[#0AC8B9]/10 px-2.5 py-1.5 text-xs font-bold text-[#B5FAF3] transition hover:border-[#0AC8B9] hover:bg-[#0AC8B9]/20"
+                >
+                  <span className="max-w-[72px] truncate sm:max-w-none">{authUser.nickname}</span>
+                  <Pencil className="h-3 w-3 text-[#0AC8B9]" />
+                </button>
 
                 <button
                   type="button"
@@ -725,6 +775,55 @@ export default function HomePage() {
           onClose={() => setShowShopModal(false)}
           onUserUpdated={(updatedUser) => setAuthUser(updatedUser)}
         />
+      )}
+
+      {/* Nickname Edit Modal */}
+      {showNicknameModal && authUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/85 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={(e) => void handleSaveNickname(e)}
+            className="w-full max-w-sm rounded-xl border border-[#0AC8B9]/60 bg-[#091428] p-6 shadow-[0_0_40px_rgba(0,0,0,0.85)]"
+          >
+            <p className="font-mono text-[10px] font-bold uppercase tracking-[0.22em] text-[#0AC8B9]">
+              SUMMONER PROFILE
+            </p>
+            <h3 className="mt-1.5 text-lg font-black text-[#F0E6D2]">닉네임 변경</h3>
+            <p className="mt-1 text-xs text-[#8A95A5]">
+              변경한 닉네임은 계정과 오늘의 밴픽 아레나에 즉시 반영됩니다.
+            </p>
+
+            <input
+              type="text"
+              autoFocus
+              maxLength={12}
+              value={nicknameInput}
+              onChange={(e) => setNicknameInput(e.target.value)}
+              placeholder="닉네임을 적어주세요"
+              className="mt-4 w-full rounded border border-[#0AC8B9]/60 bg-[#010A13] px-4 py-2.5 text-sm font-semibold text-[#F0E6D2] placeholder-[#5B687A] outline-none focus:border-[#0AC8B9]"
+            />
+
+            {nicknameError && (
+              <p className="mt-2 text-xs font-semibold text-[#FF7A85]">{nicknameError}</p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNicknameModal(false)}
+                className="rounded border border-[#24344D] px-4 py-2 text-sm font-semibold text-[#8A95A5] hover:text-[#F0E6D2]"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={savingNickname}
+                className="rounded border border-[#0AC8B9] bg-gradient-to-b from-[#0AC8B9] to-[#088E83] px-5 py-2 text-sm font-black text-[#010A13] hover:brightness-110 disabled:opacity-40"
+              >
+                {savingNickname ? '저장 중...' : '변경하기'}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Reset Confirm Modal */}
