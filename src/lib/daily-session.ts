@@ -46,7 +46,7 @@ export async function getOfficeSettings(): Promise<OfficeSettings> {
     address: '서울 강남구 강남대로 396',
     x: 127.027621,
     y: 37.497942,
-    radius: 500,
+    radius: 1000,
   };
 }
 

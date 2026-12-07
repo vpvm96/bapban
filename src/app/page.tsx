@@ -270,7 +270,7 @@ export default function HomePage() {
     }
   };
 
-  const handleSelectOfficeLocation = async (loc: LocationOption, radius = office?.radius ?? 500) => {
+  const handleSelectOfficeLocation = async (loc: LocationOption, radius = office?.radius ?? 1000) => {
     const res = await fetch('/api/office', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -334,7 +334,9 @@ export default function HomePage() {
                 <MapPin className="h-3.5 w-3.5 text-[#E84057]" />
                 <span className="max-w-[96px] truncate sm:max-w-none">{office.office_name}</span>
                 <span className="hidden font-mono text-[11px] text-[#C89B3C] sm:inline">
-                  {office.radius}m
+                  {office.radius >= 1000
+                    ? `${(office.radius / 1000).toFixed(office.radius % 1000 === 0 ? 0 : 1)}km`
+                    : `${office.radius}m`}
                 </span>
               </button>
             )}
@@ -462,7 +464,11 @@ export default function HomePage() {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+      <main
+        className={`mx-auto px-4 py-6 sm:px-6 ${
+          room?.phase === 'BAN' ? 'max-w-[1360px]' : 'max-w-6xl'
+        }`}
+      >
         {loading ? (
           <div className="py-24 text-center font-mono text-sm tracking-wider text-[#8A95A5]">
             LOADING BAPBAN ARENA...
@@ -506,6 +512,7 @@ export default function HomePage() {
               <BanArenaView
                 room={room}
                 currentUserId={userId}
+                muted={muted}
                 isUpdating={isUpdating}
                 onBanRestaurant={handleBanRestaurant}
               />
@@ -615,7 +622,7 @@ export default function HomePage() {
 
             <div className="mt-4 flex items-center gap-1.5">
               <span className="mr-1 text-xs text-[#8A95A5]">반경:</span>
-              {[300, 500, 800, 1000].map((r) => (
+              {[500, 800, 1000, 1500].map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -626,7 +633,7 @@ export default function HomePage() {
                       : 'border-[#24344D] bg-[#010A13] text-[#8A95A5] hover:text-[#F0E6D2]'
                   }`}
                 >
-                  {r}m
+                  {r >= 1000 ? `${(r / 1000).toFixed(r % 1000 === 0 ? 0 : 1)}km` : `${r}m`}
                 </button>
               ))}
             </div>
