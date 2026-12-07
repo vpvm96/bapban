@@ -597,8 +597,52 @@ export default function HomePage() {
         }`}
       >
         {loading ? (
-          <div className="py-24 text-center font-mono text-sm tracking-wider text-[#8A95A5]">
-            LOADING BAPBAN ARENA...
+          <div className="space-y-8 py-12">
+            {/* LoL Hextech Arena Loading Crest */}
+            <div className="relative mx-auto flex max-w-md flex-col items-center overflow-hidden rounded-xl border border-[#C89B3C]/40 bg-[#091428]/90 px-8 py-12 text-center shadow-[0_0_50px_rgba(0,0,0,0.65)]">
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#C89B3C] to-transparent" />
+              <div className="pointer-events-none absolute -top-20 h-44 w-44 rounded-full bg-[#0AC8B9]/10 blur-3xl" />
+
+              {/* Dual Rotating Hextech Rings + Center Crest */}
+              <div className="relative flex h-24 w-24 items-center justify-center">
+                <div className="animate-spin-slow absolute inset-0 rounded-full border border-dashed border-[#C89B3C]/65" />
+                <div className="animate-spin-reverse-slow absolute inset-2.5 rounded-full border border-[#0AC8B9]/45" />
+                <div className="relative flex h-12 w-12 rotate-45 items-center justify-center rounded-lg border-2 border-[#C89B3C] bg-[#010A13] shadow-[0_0_24px_rgba(200,155,60,0.45)]">
+                  <Swords className="h-5 w-5 -rotate-45 text-[#F0E6D2]" />
+                </div>
+              </div>
+
+              <p className="mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.3em] text-[#0AC8B9]">
+                CONNECTING TO SUMMONER&apos;S LUNCH
+              </p>
+              <h2 className="text-gold-shimmer mt-1.5 font-mono text-lg font-black tracking-[0.18em]">
+                BAPBAN ARENA
+              </h2>
+              <p className="mt-2 text-xs text-[#8A95A5]">
+                오늘의 밴픽 세션과 주변 맛집 데이터를 불러오는 중입니다...
+              </p>
+
+              {/* Hextech Scanning Progress Bar */}
+              <div className="mt-6 h-1.5 w-full overflow-hidden rounded-full bg-[#010A13] p-[1px] ring-1 ring-[#24344D]">
+                <div className="animate-hex-scan h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#C89B3C] to-[#0AC8B9] shadow-[0_0_12px_rgba(200,155,60,0.6)]" />
+              </div>
+            </div>
+
+            {/* Subtle Champion Card Skeleton Preview */}
+            <div className="grid grid-cols-2 gap-3.5 opacity-45 sm:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="overflow-hidden rounded-lg border border-[#1E2E47] bg-[#091428]/70"
+                >
+                  <div className="h-20 animate-pulse bg-[#0E1C36]" />
+                  <div className="space-y-2 p-3">
+                    <div className="h-3.5 w-3/4 animate-pulse rounded bg-[#1A2B45]" />
+                    <div className="h-2.5 w-1/2 animate-pulse rounded bg-[#132136]" />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         ) : loadError || !room ? (
           <div className="mx-auto max-w-md rounded-lg border border-[#E84057]/50 bg-[#091428] p-8 text-center">
