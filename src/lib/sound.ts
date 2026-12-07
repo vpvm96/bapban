@@ -113,27 +113,62 @@ export function playPickSound(muted = false): void {
   });
 }
 
-/** Victory fanfare chord progression */
+/** Heavy game-style Champion Lock-In confirmation: sub-bass slam + metallic lock + resonant fifth chord */
 export function playWinnerFanfare(muted = false): void {
   if (muted) return;
   const ctx = getAudioContext();
   if (!ctx) return;
 
-  const notes = [392.0, 523.25, 659.25, 783.99, 1046.5];
-  notes.forEach((freq, idx) => {
-    const now = ctx.currentTime + idx * 0.09;
+  const now = ctx.currentTime;
+
+  // 1. Sub-bass Lock-In slam
+  const subOsc = ctx.createOscillator();
+  const subGain = ctx.createGain();
+  subOsc.type = 'sine';
+  subOsc.frequency.setValueAtTime(120, now);
+  subOsc.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+  subGain.gain.setValueAtTime(0.32, now);
+  subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+  subOsc.connect(subGain);
+  subGain.connect(ctx.destination);
+  subOsc.start(now);
+  subOsc.stop(now + 0.44);
+
+  // 2. Crisp Hextech metallic lock click
+  const clickOsc = ctx.createOscillator();
+  const clickGain = ctx.createGain();
+  clickOsc.type = 'triangle';
+  clickOsc.frequency.setValueAtTime(880, now + 0.04);
+  clickOsc.frequency.exponentialRampToValueAtTime(1320, now + 0.12);
+  clickGain.gain.setValueAtTime(0.14, now + 0.04);
+  clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+  clickOsc.connect(clickGain);
+  clickGain.connect(ctx.destination);
+  clickOsc.start(now + 0.04);
+  clickOsc.stop(now + 0.17);
+
+  // 3. Resonant Hextech power chord (D3 + A3 + D4 + F#4)
+  const chord = [146.83, 220.0, 293.66, 369.99];
+  chord.forEach((freq, idx) => {
+    const start = now + 0.12 + idx * 0.025;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
+    const filter = ctx.createBiquadFilter();
 
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(freq, now);
+    osc.type = idx < 2 ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(freq, start);
 
-    gain.gain.setValueAtTime(0.18, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1400, start);
+    filter.frequency.exponentialRampToValueAtTime(420, start + 0.85);
 
-    osc.connect(gain);
+    gain.gain.setValueAtTime(idx < 2 ? 0.09 : 0.11, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.9);
+
+    osc.connect(filter);
+    filter.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.56);
+    osc.start(start);
+    osc.stop(start + 0.92);
   });
 }

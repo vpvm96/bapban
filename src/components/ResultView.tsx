@@ -1,12 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import confetti from 'canvas-confetti';
 import { motion } from 'framer-motion';
 import {
   ExternalLink,
   RotateCcw,
-  Trophy,
   MapPin,
   Copy,
   Check,
@@ -22,6 +20,7 @@ import {
   Utensils,
   Ban,
   Coins,
+  Lock,
 } from 'lucide-react';
 import type { LunchRoom } from '@/types/bapban';
 import { playWinnerFanfare } from '@/lib/sound';
@@ -67,32 +66,9 @@ export function ResultView({
   const winner = room.winner;
   const [copiedAddress, setCopiedAddress] = useState(false);
 
-  // Dual side-cannon celebration burst (LCK Victory stage style)
+  // Game-style Lock-In confirmation audio cue (no confetti)
   useEffect(() => {
     playWinnerFanfare(muted);
-
-    const colors = ['#C89B3C', '#F0E6D2', '#0AC8B9', '#FFE8A3'];
-    const fireSideCannons = (particleCount: number, spread: number) => {
-      void confetti({
-        particleCount,
-        angle: 60,
-        spread,
-        origin: { x: 0.05, y: 0.68 },
-        colors,
-      });
-      void confetti({
-        particleCount,
-        angle: 120,
-        spread,
-        origin: { x: 0.95, y: 0.68 },
-        colors,
-      });
-    };
-
-    fireSideCannons(45, 58);
-    const secondWave = setTimeout(() => fireSideCannons(35, 72), 340);
-
-    return () => clearTimeout(secondWave);
   }, [muted]);
 
   if (!winner) return null;
@@ -124,54 +100,154 @@ export function ResultView({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-8">
-      {/* LoL VICTORY / MVP Spotlight Hero Showcase */}
+      {/* Game-Style CHAMPION LOCKED IN Showcase */}
       <motion.section
-        initial={{ opacity: 0, y: 26, scale: 0.94, rotateX: 10 }}
-        animate={{ opacity: 1, y: 0, scale: 1, rotateX: 0 }}
-        transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        style={{ perspective: 1000 }}
-        className="relative overflow-hidden rounded-xl border border-[#C89B3C] bg-[#091428] shadow-[0_0_70px_rgba(200,155,60,0.24)]"
+        initial={{ opacity: 0, scale: 1.03, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+        className="relative rounded-xl border border-[#C89B3C] bg-[#091428] shadow-[0_0_70px_rgba(200,155,60,0.22)]"
       >
-        {/* Layered Background Spotlight & Dual Rotating Hextech Rings */}
-        <div
-          className={`pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b ${visual.gradient} opacity-65`}
-        />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FFF4D2] to-transparent" />
-        <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 -translate-y-1/2">
-          <div className="animate-spin-slow h-64 w-64 rounded-full border border-dashed border-[#C89B3C]/25" />
-        </div>
-        <div className="pointer-events-none absolute left-1/2 top-24 -translate-x-1/2 -translate-y-1/2">
-          <div className="animate-spin-reverse-slow h-44 w-44 rounded-full border border-[#0AC8B9]/20" />
+        {/* Clipped Background Effects Layer (keeps outer border/glow unclipped) */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+          <div
+            className={`absolute inset-x-0 top-0 h-72 bg-gradient-to-b ${visual.gradient} opacity-65`}
+          />
+          <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#FFF4D2] to-transparent" />
+
+          {/* One-Shot Tactical Hextech Scanline Sweep */}
+          <motion.div
+            initial={{ y: '-20%', opacity: 0.75 }}
+            animate={{ y: '480%', opacity: 0 }}
+            transition={{ duration: 0.9, delay: 0.14, ease: 'easeOut' }}
+            className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-transparent via-[#0AC8B9]/18 to-transparent"
+          />
+
+          {/* Horizontal Lock-In Energy Flare Beam */}
+          <motion.div
+            initial={{ scaleX: 0, opacity: 0 }}
+            animate={{ scaleX: [0, 1.05, 1], opacity: [0, 1, 0] }}
+            transition={{ duration: 0.7, delay: 0.16, times: [0, 0.35, 1], ease: 'easeOut' }}
+            className="absolute inset-x-6 top-[92px] h-[2px] origin-center bg-gradient-to-r from-transparent via-[#F0E6D2] to-transparent shadow-[0_0_24px_#C89B3C]"
+          />
+
+          {/* Dual Rotating Background Telemetry Rings */}
+          <div className="absolute left-1/2 top-[92px] -translate-x-1/2 -translate-y-1/2">
+            <div className="animate-spin-slow h-64 w-64 rounded-full border border-dashed border-[#C89B3C]/25" />
+          </div>
+          <div className="absolute left-1/2 top-[92px] -translate-x-1/2 -translate-y-1/2">
+            <div className="animate-spin-reverse-slow h-44 w-44 rounded-full border border-[#0AC8B9]/20" />
+          </div>
         </div>
 
         <div className="relative z-10 px-6 py-8 text-center sm:px-10 sm:py-11">
-          {/* Victory Crest Emblem */}
-          <motion.div
-            initial={{ scale: 0.3, rotate: -25, opacity: 0 }}
-            animate={{ scale: 1, rotate: 0, opacity: 1 }}
-            transition={{ delay: 0.12, type: 'spring', stiffness: 280, damping: 18 }}
-            className="relative mx-auto flex h-20 w-20 items-center justify-center"
-          >
-            <div className="absolute inset-0 rotate-45 rounded-xl border-2 border-[#C89B3C] bg-[#010A13] shadow-[0_0_32px_rgba(200,155,60,0.55)]" />
-            <div className="absolute inset-1.5 rotate-45 rounded-lg border border-[#F0E6D2]/35" />
-            <Trophy className="relative z-10 h-9 w-9 text-[#F0E6D2] drop-shadow-[0_0_12px_rgba(200,155,60,0.85)]" />
-          </motion.div>
+          {/* Custom Hextech Octagon Lock-In Crest (replaces Trophy icon) */}
+          <div className="relative mx-auto flex h-28 w-28 items-center justify-center">
+            {/* Dual Lock-In Shockwave Rings on Impact */}
+            <motion.div
+              initial={{ scale: 0.55, opacity: 0.9 }}
+              animate={{ scale: 2.15, opacity: 0 }}
+              transition={{ delay: 0.16, duration: 0.65, ease: 'easeOut' }}
+              className="pointer-events-none absolute h-24 w-24 rounded-full border-2 border-[#C89B3C]"
+            />
+            <motion.div
+              initial={{ scale: 0.5, opacity: 0.8 }}
+              animate={{ scale: 1.75, opacity: 0 }}
+              transition={{ delay: 0.22, duration: 0.55, ease: 'easeOut' }}
+              className="pointer-events-none absolute h-24 w-24 rounded-full border border-[#0AC8B9]"
+            />
 
-          {/* Cinematic Letter-Spacing Reveal Subtitle */}
+            {/* 4-Corner Tactical Lock-On Brackets Clamping Inward */}
+            <motion.div
+              initial={{ scale: 1.85, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none absolute inset-0"
+            >
+              <span className="absolute left-0 top-0 h-3.5 w-3.5 border-l-2 border-t-2 border-[#0AC8B9]" />
+              <span className="absolute right-0 top-0 h-3.5 w-3.5 border-r-2 border-t-2 border-[#0AC8B9]" />
+              <span className="absolute bottom-0 left-0 h-3.5 w-3.5 border-b-2 border-l-2 border-[#0AC8B9]" />
+              <span className="absolute bottom-0 right-0 h-3.5 w-3.5 border-b-2 border-r-2 border-[#0AC8B9]" />
+            </motion.div>
+
+            {/* Hexagonal / Octagonal Hextech Core Crest Slamming In */}
+            <motion.div
+              initial={{ scale: 2.1, opacity: 0, filter: 'brightness(2)' }}
+              animate={{ scale: [2.1, 0.94, 1], opacity: 1, filter: 'brightness(1)' }}
+              transition={{ duration: 0.38, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
+              className="relative flex h-24 w-24 items-center justify-center"
+            >
+              <svg
+                viewBox="0 0 100 100"
+                className="absolute inset-0 h-full w-full drop-shadow-[0_0_24px_rgba(200,155,60,0.55)]"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="hexCrestGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#FFF4D2" />
+                    <stop offset="50%" stopColor="#C89B3C" />
+                    <stop offset="100%" stopColor="#785A28" />
+                  </linearGradient>
+                </defs>
+                {/* Outer Octagon Frame */}
+                <polygon
+                  points="30,4 70,4 96,30 96,70 70,96 30,96 4,70 4,30"
+                  fill="#030C18"
+                  stroke="url(#hexCrestGrad)"
+                  strokeWidth="2.5"
+                />
+                {/* Inner Tactical Rim */}
+                <polygon
+                  points="33,11 67,11 89,33 89,67 67,89 33,89 11,67 11,33"
+                  fill="none"
+                  stroke="#0AC8B9"
+                  strokeOpacity="0.45"
+                  strokeWidth="1"
+                  strokeDasharray="4 3"
+                />
+                {/* Top & Bottom Apex Diamonds */}
+                <polygon points="50,0 54,5 50,10 46,5" fill="#F0E6D2" />
+                <polygon points="50,90 54,95 50,100 46,95" fill="#C89B3C" />
+              </svg>
+
+              {/* Category-Specific Champion Sigil Icon */}
+              <div
+                className="relative z-10 flex h-12 w-12 items-center justify-center rounded-lg border border-[#C89B3C]/40 bg-[#071326]/90 shadow-[inset_0_0_16px_rgba(200,155,60,0.22)]"
+                style={{ color: visual.accentHex }}
+              >
+                <SigilIcon
+                  sigil={visual.sigil}
+                  className="h-6 w-6 drop-shadow-[0_0_10px_rgba(240,230,210,0.6)]"
+                />
+              </div>
+            </motion.div>
+
+            {/* Micro LOCKED IN Stamp Badge */}
+            <motion.div
+              initial={{ scale: 1.6, opacity: 0, y: 6 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              transition={{ delay: 0.24, type: 'spring', stiffness: 460, damping: 22 }}
+              className="absolute -bottom-2.5 z-20 inline-flex items-center gap-1 rounded border border-[#0AC8B9] bg-[#041724] px-2 py-0.5 font-mono text-[9px] font-black uppercase tracking-[0.2em] text-[#0AC8B9] shadow-[0_0_14px_rgba(10,200,185,0.45)]"
+            >
+              <Lock className="h-2.5 w-2.5" />
+              LOCKED
+            </motion.div>
+          </div>
+
+          {/* Cinematic Game Confirmation Subtitle */}
           <motion.p
-            initial={{ opacity: 0, letterSpacing: '0.5em' }}
-            animate={{ opacity: 1, letterSpacing: '0.28em' }}
-            transition={{ delay: 0.22, duration: 0.55, ease: 'easeOut' }}
+            initial={{ opacity: 0, letterSpacing: '0.45em' }}
+            animate={{ opacity: 1, letterSpacing: '0.26em' }}
+            transition={{ delay: 0.24, duration: 0.45, ease: 'easeOut' }}
             className="mt-6 font-mono text-xs font-black uppercase text-[#C89B3C]"
           >
-            VICTORY · TODAY&apos;S LUNCH LOCKED IN
+            MATCH CONFIRMED · TODAY&apos;S PICK LOCKED IN
           </motion.p>
 
-          {/* Winner Restaurant Name with Gold Shimmer */}
+          {/* Winner Restaurant Name with Slam-Reveal */}
           <motion.h2
-            initial={{ opacity: 0, y: 14, filter: 'blur(6px)' }}
-            animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-            transition={{ delay: 0.3, duration: 0.5 }}
+            initial={{ opacity: 0, scale: 1.16, y: 8 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ delay: 0.28, duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
             className="text-gold-shimmer mt-2 text-3xl font-black tracking-tight sm:text-5xl"
           >
             {winner.restaurant.name}
