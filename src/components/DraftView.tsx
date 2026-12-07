@@ -356,7 +356,7 @@ export function DraftView({
               whileHover={!isMaxReached && !me?.ready ? { y: -4 } : undefined}
               whileTap={!isMaxReached && !me?.ready ? { scale: 0.98 } : undefined}
               onClick={() => togglePick(restaurant.id)}
-              className={`hex-sheen group relative flex flex-col overflow-hidden rounded-lg border transition-all ${
+              className={`group relative flex flex-col rounded-lg border transition-all ${
                 isSelected
                   ? 'cursor-pointer border-[#0AC8B9] bg-[#0B1B30] shadow-[0_0_24px_rgba(10,200,185,0.28)] ring-1 ring-[#0AC8B9]'
                   : isMaxReached || me?.ready
@@ -366,7 +366,7 @@ export function DraftView({
             >
               {/* Top Portrait Artwork Banner */}
               <div
-                className={`relative flex h-24 items-center justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} px-3.5 pt-3`}
+                className={`hex-sheen relative flex h-24 items-center justify-between overflow-hidden rounded-t-[7px] bg-gradient-to-br ${visual.gradient} px-3.5 pt-3`}
               >
                 {/* Geometric background crest */}
                 <div

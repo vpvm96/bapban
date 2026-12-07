@@ -80,7 +80,7 @@ body {
   85% { transform: translate3d(-1px, 0, 0); }
 }
 .animate-arena-shake {
-  animation: arena-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  animation: arena-shake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97);
 }
 
 /* Shield shatter flash */

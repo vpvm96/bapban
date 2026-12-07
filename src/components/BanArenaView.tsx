@@ -129,10 +129,12 @@ function PlayerSideSlot({
       layout
       animate={{ scale: isCurrentTurn ? 1.02 : 1 }}
       transition={{ type: 'spring', stiffness: 360, damping: 28 }}
-      className={`relative overflow-hidden rounded-lg border bg-[#091428]/95 p-3 transition-colors ${accentBorder}`}
+      className={`relative rounded-lg border bg-[#091428]/95 p-3 transition-colors ${accentBorder}`}
     >
       <div
-        className={`absolute inset-y-0 w-1 ${sideBarColor} ${isBlue ? 'left-0' : 'right-0'}`}
+        className={`pointer-events-none absolute inset-y-0 w-1 ${sideBarColor} ${
+          isBlue ? 'left-0 rounded-l-[7px]' : 'right-0 rounded-r-[7px]'
+        }`}
       />
 
       {/* Player Header */}
@@ -312,7 +314,7 @@ export function BanArenaView({
   const [revealedMap, setRevealedMap] = useState<Record<string, string[]>>({});
   const [itemNotice, setItemNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(room.turn_seconds);
-  const [shakeKey, setShakeKey] = useState(0);
+  const [isShaking, setIsShaking] = useState(false);
   const [centerBanEvent, setCenterBanEvent] = useState<CenterBanEvent | null>(null);
   const [shieldHitId, setShieldHitId] = useState<string | null>(null);
 
@@ -344,24 +346,37 @@ export function BanArenaView({
       (n) => n.restaurant.id === latestLog.restaurantId || n.restaurant.name === latestLog.restaurantName
     );
 
-    const showTimer = setTimeout(() => {
-      setShakeKey((k) => k + 1);
+    const triggerTimer = setTimeout(() => {
+      setIsShaking(true);
       setCenterBanEvent({ log: latestLog, nomination: matchedNom });
       if (latestLog.type === 'SHIELD_BREAK' && matchedNom) {
         setShieldHitId(matchedNom.restaurant.id);
       }
     }, 0);
 
-    const hideTimer = setTimeout(() => {
-      setCenterBanEvent((curr) => (curr?.log.id === latestLog.id ? null : curr));
-      setShieldHitId(null);
-    }, 1850);
-
     return () => {
-      clearTimeout(showTimer);
-      clearTimeout(hideTimer);
+      clearTimeout(triggerTimer);
     };
   }, [latestLog, room.nominations]);
+
+  // Auto-dismiss Center-Stage Overlay (decoupled from room updates so Realtime refreshes never cancel it)
+  useEffect(() => {
+    if (!centerBanEvent) return;
+    const hideTimer = setTimeout(() => {
+      setCenterBanEvent(null);
+      setShieldHitId(null);
+    }, 1850);
+    return () => clearTimeout(hideTimer);
+  }, [centerBanEvent]);
+
+  // Clear shake class after animation completes so no lingering transform traps fixed layers
+  useEffect(() => {
+    if (!isShaking) return;
+    const shakeTimer = setTimeout(() => {
+      setIsShaking(false);
+    }, 420);
+    return () => clearTimeout(shakeTimer);
+  }, [isShaking]);
 
   // Countdown timer with auto-ban on timeout
   useEffect(() => {
@@ -491,8 +506,8 @@ export function BanArenaView({
   const isCenterBanEvent = eventType === 'BAN' || eventType === 'AUTO_BAN';
 
   return (
-    <div key={shakeKey} className={`space-y-5 ${shakeKey > 0 ? 'animate-arena-shake' : ''}`}>
-      {/* LoL Center-Stage BAN / SHIELD / REVIVE Cinematic Overlay */}
+    <>
+      {/* LoL Center-Stage BAN / SHIELD / REVIVE Cinematic Overlay (outside shake container so fixed covers full viewport) */}
       <AnimatePresence>
         {centerBanEvent && (
           <motion.div
@@ -501,7 +516,11 @@ export function BanArenaView({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.22 }}
-            className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/75 px-4 backdrop-blur-sm"
+            onClick={() => {
+              setCenterBanEvent(null);
+              setShieldHitId(null);
+            }}
+            className="fixed inset-0 z-50 flex cursor-pointer items-center justify-center bg-[#010A13]/80 px-4 backdrop-blur-sm"
           >
             <motion.div
               initial={{ scale: 0.35, opacity: 0.9 }}
@@ -587,6 +606,9 @@ export function BanArenaView({
                         ? ' 님이 방어 쉴드를 파괴했습니다!'
                         : ' 님이 오늘의 후보에서 영구 제외했습니다.'}
                 </p>
+                <p className="mt-3 font-mono text-[10px] tracking-wider text-[#5B687A]">
+                  화면을 클릭하면 즉시 닫힙니다
+                </p>
               </div>
 
               {isCenterBanEvent ? (
@@ -669,9 +691,11 @@ export function BanArenaView({
         )}
       </AnimatePresence>
 
+      {/* Main Arena Wrapper (shake animation applies only here, never trapping fixed overlays) */}
+      <div className={`space-y-5 ${isShaking ? 'animate-arena-shake' : ''}`}>
       {/* Top LCK Broadcast Turn & Timer Bar */}
       <section
-        className={`relative overflow-hidden rounded-lg border bg-[#091428]/95 px-5 py-4 transition-all sm:px-6 ${
+        className={`relative rounded-lg border bg-[#091428]/95 px-5 py-4 transition-all sm:px-6 ${
           isMyTurn
             ? 'animate-turn-glow border-[#E84057]'
             : 'border-[#C89B3C]/40 shadow-[0_0_24px_rgba(0,0,0,0.5)]'
@@ -841,7 +865,7 @@ export function BanArenaView({
                   onClick={() => {
                     if (isInteractive) void handleCardClick(item);
                   }}
-                  className={`group relative flex flex-col overflow-hidden rounded-lg border transition-all ${
+                  className={`group relative flex flex-col rounded-lg border transition-all ${
                     isItemTargetable
                       ? activeItemMode === 'revive_ga'
                         ? 'cursor-pointer border-[#C89B3C] bg-[#171206] ring-2 ring-[#C89B3C]/70 shadow-[0_0_26px_rgba(200,155,60,0.45)]'
@@ -853,15 +877,15 @@ export function BanArenaView({
                         : isSelected
                           ? 'border-[#FF4655] bg-[#160A14] ring-2 ring-[#FF4655]/70 shadow-[0_0_32px_rgba(255,70,85,0.5)]'
                           : canSelectForBan
-                            ? 'hex-sheen cursor-pointer border-[#C89B3C]/65 bg-[#091428] hover:border-[#FF4655] hover:shadow-[0_0_22px_rgba(232,64,87,0.35)]'
+                            ? 'cursor-pointer border-[#C89B3C]/65 bg-[#091428] hover:border-[#FF4655] hover:shadow-[0_0_22px_rgba(232,64,87,0.35)]'
                             : 'border-[#2B3E58] bg-[#091428]'
                   }`}
                 >
                   {/* Card Artwork */}
                   <div
-                    className={`relative flex h-24 flex-col justify-between overflow-hidden bg-gradient-to-br ${visual.gradient} p-3 transition-all duration-500 ${
-                      item.isBanned ? 'brightness-40 grayscale contrast-125' : ''
-                    }`}
+                    className={`relative flex h-24 flex-col justify-between overflow-hidden rounded-t-[7px] bg-gradient-to-br ${visual.gradient} p-3 transition-all duration-500 ${
+                      canSelectForBan && !isSelected ? 'hex-sheen' : ''
+                    } ${item.isBanned ? 'brightness-40 grayscale contrast-125' : ''}`}
                   >
                     <div
                       className="pointer-events-none absolute -right-4 -top-4 h-24 w-24 rounded-full border opacity-20"
@@ -948,7 +972,7 @@ export function BanArenaView({
                   {/* Targeting Reticle */}
                   {canSelectForBan && (
                     <div
-                      className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-all duration-200 ${
+                      className={`pointer-events-none absolute inset-0 flex items-center justify-center rounded-[7px] transition-all duration-200 ${
                         isSelected
                           ? 'bg-[#E84057]/16 opacity-100'
                           : 'bg-[#E84057]/0 opacity-0 group-hover:bg-[#E84057]/10 group-hover:opacity-100'
@@ -962,7 +986,7 @@ export function BanArenaView({
                   )}
 
                   {isShieldBreaking && (
-                    <div className="animate-shield-flash pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-[#0AC8B9] bg-[#0AC8B9]/25">
+                    <div className="animate-shield-flash pointer-events-none absolute inset-0 z-20 flex items-center justify-center rounded-[7px] border-2 border-[#0AC8B9] bg-[#0AC8B9]/25">
                       <span className="rounded border border-[#0AC8B9] bg-[#010A13]/90 px-2.5 py-1 font-mono text-[10px] font-black tracking-widest text-[#0AC8B9]">
                         SHIELD BROKEN
                       </span>
@@ -975,7 +999,7 @@ export function BanArenaView({
                       <motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
-                        className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden bg-[#160408]/50"
+                        className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center overflow-hidden rounded-[7px] bg-[#160408]/50"
                       >
                         <svg
                           viewBox="0 0 200 240"
@@ -1177,7 +1201,7 @@ export function BanArenaView({
             아직 BAN 기록이 없습니다. 첫 번째 BAN을 확정해 주세요.
           </p>
         ) : (
-          <div className="mt-3 flex gap-2.5 overflow-x-auto pb-1">
+          <div className="mt-3 flex gap-2.5 overflow-x-auto px-0.5 py-1">
             {room.ban_logs.map((log) => (
               <motion.div
                 key={log.id}
@@ -1221,6 +1245,7 @@ export function BanArenaView({
           </div>
         )}
       </section>
-    </div>
+      </div>
+    </>
   );
 }
