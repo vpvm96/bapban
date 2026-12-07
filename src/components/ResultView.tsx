@@ -21,6 +21,7 @@ import {
   Coffee,
   Utensils,
   Ban,
+  Coins,
 } from 'lucide-react';
 import type { LunchRoom } from '@/types/bapban';
 import { playWinnerFanfare } from '@/lib/sound';
@@ -29,6 +30,7 @@ import { getCategoryVisual, type CategoryVisual } from '@/lib/category-theme';
 
 interface ResultViewProps {
   room: LunchRoom;
+  currentUserId: string;
   muted: boolean;
   isUpdating: boolean;
   onReset: () => Promise<void>;
@@ -55,7 +57,13 @@ function SigilIcon({ sigil, className }: { sigil: CategoryVisual['sigil']; class
   }
 }
 
-export function ResultView({ room, muted, isUpdating, onReset }: ResultViewProps) {
+export function ResultView({
+  room,
+  currentUserId,
+  muted,
+  isUpdating,
+  onReset,
+}: ResultViewProps) {
   const winner = room.winner;
   const [copiedAddress, setCopiedAddress] = useState(false);
 
@@ -291,6 +299,29 @@ export function ResultView({ room, muted, isUpdating, onReset }: ResultViewProps
             )}
           </motion.div>
 
+          {/* Point Reward Status Banner */}
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.7 }}
+            className={`mt-4 flex items-center justify-center gap-2 rounded-lg border px-4 py-2.5 text-xs font-bold ${
+              winner.rewardedUserIds?.includes(currentUserId)
+                ? 'border-[#C89B3C] bg-[#1D1606] text-[#F0E6D2]'
+                : 'border-[#1E2E47] bg-[#040C19]/70 text-[#8A95A5]'
+            }`}
+          >
+            <Coins className="h-4 w-4 text-[#C89B3C]" />
+            {winner.rewardedUserIds?.includes(currentUserId) ? (
+              <span>축하합니다! 내가 고른 식당이 선정되어 +100P를 획득했습니다!</span>
+            ) : room.participants.length < 2 ? (
+              <span>2명 이상 참여한 판에서 우승 시 추천인 전원에게 1일 1회 +100P가 지급됩니다.</span>
+            ) : winner.nominatedByIds.includes(currentUserId) ? (
+              <span>오늘의 승리 보상(+100P)은 이미 수령하셨습니다. (1일 1회 지급)</span>
+            ) : (
+              <span>우승 식당 추천인 전원에게 +100P가 지급되었습니다!</span>
+            )}
+          </motion.div>
+
           {/* Primary & Secondary Action Buttons */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
@@ -402,14 +433,22 @@ export function ResultView({ room, muted, isUpdating, onReset }: ResultViewProps
                   </div>
                   <span
                     className={`shrink-0 font-mono text-[9px] font-black uppercase ${
-                      log.type === 'SHIELD_BREAK' ? 'text-[#0AC8B9]' : 'text-[#FF4655]'
+                      log.type === 'ITEM_REVIVE'
+                        ? 'text-[#C89B3C]'
+                        : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
+                          ? 'text-[#0AC8B9]'
+                          : 'text-[#FF4655]'
                     }`}
                   >
-                    {log.type === 'SHIELD_BREAK'
-                      ? 'SHIELD'
-                      : log.type === 'AUTO_BAN'
-                        ? 'AUTO'
-                        : 'BAN'}
+                    {log.type === 'ITEM_REVIVE'
+                      ? 'REVIVE'
+                      : log.type === 'ITEM_SHIELD'
+                        ? 'SHIELD+1'
+                        : log.type === 'SHIELD_BREAK'
+                          ? 'BREAK'
+                          : log.type === 'AUTO_BAN'
+                            ? 'AUTO'
+                            : 'BAN'}
                   </span>
                 </div>
               ))}

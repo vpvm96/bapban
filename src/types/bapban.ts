@@ -39,6 +39,7 @@ export interface NominationItem {
   isBanned: boolean;
   bannedBy?: string;
   banOrder?: number;
+  rewardedUserIds?: string[];
 }
 
 export interface BanLog {
@@ -46,8 +47,36 @@ export interface BanLog {
   actorName: string;
   restaurantId: string;
   restaurantName: string;
-  type: 'BAN' | 'SHIELD_BREAK' | 'AUTO_BAN';
+  type: 'BAN' | 'SHIELD_BREAK' | 'AUTO_BAN' | 'ITEM_SHIELD' | 'ITEM_REVIVE';
   createdAt: string;
+}
+
+export type ItemKey = 'ban_shield' | 'revive_ga' | 'control_ward';
+
+export interface ShopItemDefinition {
+  key: ItemKey;
+  name: string;
+  subtitle: string;
+  price: number;
+  description: string;
+}
+
+export interface PointTransaction {
+  id: string;
+  amount: number;
+  type: string;
+  description: string;
+  played_at: string;
+  created_at: string;
+}
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  nickname: string;
+  points: number;
+  items: Record<ItemKey, number>;
+  transactions?: PointTransaction[];
 }
 
 export interface LunchRoom {

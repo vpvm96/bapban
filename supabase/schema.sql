@@ -98,3 +98,40 @@ begin
     alter publication supabase_realtime add table public.rooms;
   end if;
 end $$;
+
+-- 5. Simple internal accounts (ID / PW hash / Nickname / Points)
+-- Strict private RLS: no anon policies; accessed strictly via Next.js server routes using service_role
+create table if not exists public.users (
+  id uuid primary key default gen_random_uuid(),
+  username text unique not null,
+  password_hash text not null,
+  nickname text not null,
+  points integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 6. User item inventory
+create table if not exists public.user_items (
+  user_id uuid not null references public.users(id) on delete cascade,
+  item_key text not null,
+  quantity integer not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, item_key)
+);
+
+-- 7. Point transaction ledger (also enforces 1 win reward per user per day)
+create table if not exists public.point_transactions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  amount integer not null,
+  type text not null,
+  description text not null,
+  room_code text,
+  played_at date not null default current_date,
+  created_at timestamptz not null default now()
+);
+
+alter table public.users enable row level security;
+alter table public.user_items enable row level security;
+alter table public.point_transactions enable row level security;

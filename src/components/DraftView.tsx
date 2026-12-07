@@ -8,7 +8,6 @@ import {
   RotateCcw,
   X,
   Check,
-  Shield,
   Flame,
   Swords,
   Crown,
@@ -213,10 +212,10 @@ export function DraftView({
               <span className="text-[#C89B3C]">{room.max_picks_per_user}곳</span> 선택하세요
             </h1>
             <p className="mt-1.5 text-xs text-[#9AA6B8] sm:text-sm">
-              누가 골랐는지는 최종 승리 식당이 확정될 때까지 비공개입니다.
-              {room.shield_enabled && (
-                <span className="text-[#0AC8B9]"> 2명 이상 중복 픽은 BAN 1회 방어 쉴드 부여!</span>
-              )}
+              누가 골랐는지는 최종 승리 식당이 확정될 때까지 비공개입니다.{' '}
+              <span className="text-[#C89B3C]">
+                우승 시 추천인 전원 +100P 지급 · 방어/부활은 상점 아이템으로 사용!
+              </span>
             </p>
           </div>
 
@@ -238,19 +237,6 @@ export function DraftView({
                 </button>
               ))}
             </div>
-
-            <button
-              type="button"
-              onClick={() => void onUpdateRules({ shieldEnabled: !room.shield_enabled })}
-              className={`inline-flex items-center gap-1.5 rounded border px-3 py-1.5 font-mono font-bold transition ${
-                room.shield_enabled
-                  ? 'border-[#0AC8B9]/70 bg-[#0AC8B9]/15 text-[#0AC8B9]'
-                  : 'border-[#2B3A4F] bg-[#010A13]/70 text-[#8A95A5] hover:text-[#F0E6D2]'
-              }`}
-            >
-              <Shield className="h-3.5 w-3.5" />
-              SHIELD {room.shield_enabled ? 'ON' : 'OFF'}
-            </button>
           </div>
         </div>
 

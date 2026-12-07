@@ -39,8 +39,9 @@ export function shuffleArray<T>(items: T[]): T[] {
 export function buildNominations(
   participants: Participant[],
   restaurantMap: Map<string, Restaurant>,
-  shieldEnabled: boolean
+  _shieldEnabled = false
 ): NominationItem[] {
+  void _shieldEnabled;
   const grouped = new Map<
     string,
     { restaurant: Restaurant; nominatedBy: string[]; nominatedByIds: string[] }
@@ -68,19 +69,14 @@ export function buildNominations(
     }
   }
 
-  return shuffleArray(Array.from(grouped.values())).map((entry) => {
-    const extraVotes = Math.max(0, entry.nominatedBy.length - 1);
-    const shield = shieldEnabled ? Math.min(2, extraVotes) : 0;
-
-    return {
-      restaurant: entry.restaurant,
-      nominatedBy: entry.nominatedBy,
-      nominatedByIds: entry.nominatedByIds,
-      shield,
-      maxShield: shield,
-      isBanned: false,
-    };
-  });
+  return shuffleArray(Array.from(grouped.values())).map((entry) => ({
+    restaurant: entry.restaurant,
+    nominatedBy: entry.nominatedBy,
+    nominatedByIds: entry.nominatedByIds,
+    shield: 0,
+    maxShield: 0,
+    isBanned: false,
+  }));
 }
 
 export function applyBanToRoom(

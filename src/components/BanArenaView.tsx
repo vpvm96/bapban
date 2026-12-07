@@ -16,17 +16,41 @@ import {
   Ban,
   Lock,
   X,
+  Eye,
+  EyeOff,
+  ShoppingBag,
 } from 'lucide-react';
-import type { BanLog, LunchRoom, NominationItem, Participant } from '@/types/bapban';
+import type {
+  AuthUser,
+  BanLog,
+  ItemKey,
+  LunchRoom,
+  NominationItem,
+  Participant,
+} from '@/types/bapban';
 import { getCategoryVisual, type CategoryVisual } from '@/lib/category-theme';
+import { SHOP_ITEMS } from '@/lib/items';
 import { playPickSound } from '@/lib/sound';
+
+export interface UseItemResult {
+  ok: boolean;
+  error?: string;
+  revealed?: {
+    restaurantId: string;
+    restaurantName: string;
+    nominatedBy: string[];
+  };
+}
 
 interface BanArenaViewProps {
   room: LunchRoom;
   currentUserId: string;
+  authUser: AuthUser | null;
   muted: boolean;
   isUpdating: boolean;
   onBanRestaurant: (restaurantId: string, isAuto?: boolean) => Promise<void>;
+  onUseItem: (itemKey: ItemKey, restaurantId: string) => Promise<UseItemResult>;
+  onOpenShop: () => void;
 }
 
 interface CenterBanEvent {
@@ -55,6 +79,12 @@ function SigilIcon({ sigil, className }: { sigil: CategoryVisual['sigil']; class
   }
 }
 
+function ItemBadgeIcon({ itemKey, className }: { itemKey: ItemKey; className?: string }) {
+  if (itemKey === 'ban_shield') return <Shield className={className} />;
+  if (itemKey === 'revive_ga') return <Sparkles className={className} />;
+  return <Eye className={className} />;
+}
+
 interface PlayerSideSlotProps {
   side: 'blue' | 'red';
   turnIndex: number;
@@ -63,6 +93,7 @@ interface PlayerSideSlotProps {
   isMe: boolean;
   picks: NominationItem[];
   bannedByUser: BanLog[];
+  revealedMap: Record<string, string[]>;
   targetingName?: string;
 }
 
@@ -74,6 +105,7 @@ function PlayerSideSlot({
   isMe,
   picks,
   bannedByUser,
+  revealedMap,
   targetingName,
 }: PlayerSideSlotProps) {
   const isBlue = side === 'blue';
@@ -99,7 +131,6 @@ function PlayerSideSlot({
       transition={{ type: 'spring', stiffness: 360, damping: 28 }}
       className={`relative overflow-hidden rounded-lg border bg-[#091428]/95 p-3 transition-colors ${accentBorder}`}
     >
-      {/* Left or Right Team Accent Edge */}
       <div
         className={`absolute inset-y-0 w-1 ${sideBarColor} ${isBlue ? 'left-0' : 'right-0'}`}
       />
@@ -143,10 +174,10 @@ function PlayerSideSlot({
         </div>
       </div>
 
-      {/* User's Drafted Picks (What this player brought to the arena) */}
+      {/* User's Drafted Picks (Fog of War for opponents unless banned or scanned by Control Ward) */}
       <div className="mt-2.5 space-y-1.5 border-t border-[#18263C] pt-2.5">
-        <div className={`flex items-center justify-between text-[9px] font-mono font-bold uppercase tracking-widest text-[#7F8D9F] ${isBlue ? '' : 'flex-row-reverse'}`}>
-          <span>MY PICKS</span>
+        <div className={`flex items-center justify-between font-mono text-[9px] font-bold uppercase tracking-widest text-[#7F8D9F] ${isBlue ? '' : 'flex-row-reverse'}`}>
+          <span>{isMe ? 'MY PICKS' : 'PICKS'}</span>
           <span>{picks.length}</span>
         </div>
 
@@ -156,15 +187,41 @@ function PlayerSideSlot({
           </div>
         ) : (
           <div className="space-y-1">
-            {picks.map((pick) => {
+            {picks.map((pick, pIdx) => {
+              const isRevealed = isMe || pick.isBanned || Boolean(revealedMap[pick.restaurant.id]);
               const visual = getCategoryVisual(pick.restaurant.category);
+
+              if (!isRevealed) {
+                return (
+                  <div
+                    key={pick.restaurant.id}
+                    className="flex items-center gap-2 rounded border border-[#1B2B42] bg-[#040B16] px-2 py-1.5 text-xs"
+                  >
+                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded border border-[#24344D] bg-[#091428] text-[#5B687A]">
+                      <EyeOff className="h-3 w-3" />
+                    </div>
+                    <span className="flex-1 truncate font-mono text-[10px] font-semibold text-[#5B687A]">
+                      HIDDEN PICK 0{pIdx + 1}
+                    </span>
+                    {pick.shield > 0 && (
+                      <span className="inline-flex items-center gap-0.5 font-mono text-[9px] font-black text-[#0AC8B9]">
+                        <Shield className="h-2.5 w-2.5" />
+                        {pick.shield}
+                      </span>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={pick.restaurant.id}
                   className={`flex items-center gap-2 rounded border px-2 py-1.5 text-xs transition ${
                     pick.isBanned
                       ? 'border-[#3A1620] bg-[#0B0609] opacity-55 grayscale'
-                      : 'border-[#24344D] bg-[#050E1D]'
+                      : revealedMap[pick.restaurant.id] && !isMe
+                        ? 'border-[#C084FC]/60 bg-[#160B24]'
+                        : 'border-[#24344D] bg-[#050E1D]'
                   }`}
                 >
                   <div
@@ -189,6 +246,8 @@ function PlayerSideSlot({
                       <Shield className="h-2.5 w-2.5" />
                       {pick.shield}
                     </span>
+                  ) : revealedMap[pick.restaurant.id] && !isMe ? (
+                    <Eye className="h-3 w-3 shrink-0 text-[#C084FC]" />
                   ) : null}
                 </div>
               );
@@ -224,9 +283,12 @@ function PlayerSideSlot({
 export function BanArenaView({
   room,
   currentUserId,
+  authUser,
   muted,
   isUpdating,
   onBanRestaurant,
+  onUseItem,
+  onOpenShop,
 }: BanArenaViewProps) {
   const currentTurnUserId = room.turn_order[room.current_turn_index] ?? '';
   const currentTurnParticipant = room.participants.find((p) => p.id === currentTurnUserId);
@@ -246,6 +308,9 @@ export function BanArenaView({
   );
 
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
+  const [activeItemMode, setActiveItemMode] = useState<ItemKey | null>(null);
+  const [revealedMap, setRevealedMap] = useState<Record<string, string[]>>({});
+  const [itemNotice, setItemNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [remainingSec, setRemainingSec] = useState<number>(room.turn_seconds);
   const [shakeKey, setShakeKey] = useState(0);
   const [centerBanEvent, setCenterBanEvent] = useState<CenterBanEvent | null>(null);
@@ -254,7 +319,6 @@ export function BanArenaView({
   const autoTriggeredTurnRef = useRef<string>('');
   const lastProcessedLogIdRef = useRef<string>(room.ban_logs[0]?.id ?? '');
 
-  // Split turn order into LoL-style Blue Side (left) & Red Side (right)
   const { leftLane, rightLane } = useMemo(() => {
     const left: Array<{ uid: string; idx: number }> = [];
     const right: Array<{ uid: string; idx: number }> = [];
@@ -265,13 +329,12 @@ export function BanArenaView({
     return { leftLane: left, rightLane: right };
   }, [room.turn_order]);
 
-  // Clear pre-selected target if it gets banned or turn changes
   const activeSelectedNomination = useMemo(() => {
     if (!isMyTurn || !selectedTargetId) return null;
     return survivors.find((n) => n.restaurant.id === selectedTargetId) ?? null;
   }, [isMyTurn, selectedTargetId, survivors]);
 
-  // Trigger dramatic Center-Stage LoL BAN impact whenever a new ban log arrives
+  // Center-Stage Cinematic Effect whenever a new ban / shield / revive log arrives
   const latestLog = room.ban_logs[0];
   useEffect(() => {
     if (!latestLog || latestLog.id === lastProcessedLogIdRef.current) return;
@@ -333,10 +396,52 @@ export function BanArenaView({
     onBanRestaurant,
   ]);
 
-  const handleSelectCard = (restaurantId: string) => {
-    if (!isMyTurn || isUpdating) return;
+  const handleCardClick = async (item: NominationItem) => {
+    if (isUpdating) return;
+
+    // 1. Item Targeting Mode takes priority
+    if (activeItemMode) {
+      if (activeItemMode === 'ban_shield' && item.isBanned) return;
+      if (activeItemMode === 'revive_ga' && !item.isBanned) return;
+
+      playPickSound(muted);
+      const modeUsed = activeItemMode;
+      setActiveItemMode(null);
+      setItemNotice(null);
+
+      const res = await onUseItem(modeUsed, item.restaurant.id);
+      if (!res.ok) {
+        setItemNotice({ type: 'err', text: res.error ?? '아이템 사용에 실패했습니다.' });
+        return;
+      }
+
+      if (modeUsed === 'control_ward' && res.revealed) {
+        setRevealedMap((prev) => ({
+          ...prev,
+          [res.revealed!.restaurantId]: res.revealed!.nominatedBy,
+        }));
+        setItemNotice({
+          type: 'ok',
+          text: `제어 와드 스캔 완료 — [${res.revealed.restaurantName}] 추천인: ${res.revealed.nominatedBy.join(', ')}`,
+        });
+      } else if (modeUsed === 'ban_shield') {
+        setItemNotice({
+          type: 'ok',
+          text: `[${item.restaurant.name}]에 밴 방어권(SHIELD +1)을 적용했습니다!`,
+        });
+      } else if (modeUsed === 'revive_ga') {
+        setItemNotice({
+          type: 'ok',
+          text: `수호천사 발동! [${item.restaurant.name}]이(가) 전장으로 부활했습니다!`,
+        });
+      }
+      return;
+    }
+
+    // 2. Normal BAN Target Selection (My Turn Only)
+    if (!isMyTurn || item.isBanned) return;
     playPickSound(muted);
-    setSelectedTargetId((prev) => (prev === restaurantId ? null : restaurantId));
+    setSelectedTargetId((prev) => (prev === item.restaurant.id ? null : item.restaurant.id));
   };
 
   const handleConfirmBan = async () => {
@@ -354,7 +459,9 @@ export function BanArenaView({
     const isCurrent = idx === room.current_turn_index;
     const picks = room.nominations.filter((n) => n.nominatedByIds.includes(uid));
     const bannedByUser = room.ban_logs.filter(
-      (log) => log.actorName === participant?.name && log.type !== 'SHIELD_BREAK'
+      (log) =>
+        log.actorName === participant?.name &&
+        (log.type === 'BAN' || log.type === 'AUTO_BAN')
     );
 
     return (
@@ -367,6 +474,7 @@ export function BanArenaView({
         isMe={uid === currentUserId}
         picks={picks}
         bannedByUser={bannedByUser}
+        revealedMap={revealedMap}
         targetingName={
           isCurrent && uid === currentUserId ? activeSelectedNomination?.restaurant.name : undefined
         }
@@ -377,11 +485,14 @@ export function BanArenaView({
   const centerVisual = centerBanEvent?.nomination
     ? getCategoryVisual(centerBanEvent.nomination.restaurant.category)
     : getCategoryVisual('기타');
-  const isCenterShieldBreak = centerBanEvent?.log.type === 'SHIELD_BREAK';
+  const eventType = centerBanEvent?.log.type;
+  const isCenterShieldEvent = eventType === 'SHIELD_BREAK' || eventType === 'ITEM_SHIELD';
+  const isCenterReviveEvent = eventType === 'ITEM_REVIVE';
+  const isCenterBanEvent = eventType === 'BAN' || eventType === 'AUTO_BAN';
 
   return (
     <div key={shakeKey} className={`space-y-5 ${shakeKey > 0 ? 'animate-arena-shake' : ''}`}>
-      {/* LoL Center-Stage BAN Impact Cinematic Overlay */}
+      {/* LoL Center-Stage BAN / SHIELD / REVIVE Cinematic Overlay */}
       <AnimatePresence>
         {centerBanEvent && (
           <motion.div
@@ -392,43 +503,38 @@ export function BanArenaView({
             transition={{ duration: 0.22 }}
             className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/75 px-4 backdrop-blur-sm"
           >
-            {/* Radial Impact Aura */}
             <motion.div
               initial={{ scale: 0.35, opacity: 0.9 }}
               animate={{ scale: 2.2, opacity: 0 }}
               transition={{ duration: 0.75, ease: 'easeOut' }}
               className={`absolute h-72 w-72 rounded-full border-4 ${
-                isCenterShieldBreak ? 'border-[#0AC8B9]' : 'border-[#FF4655]'
-              }`}
-            />
-            <motion.div
-              initial={{ scale: 0.5, opacity: 0.65 }}
-              animate={{ scale: 1.65, opacity: 0 }}
-              transition={{ duration: 0.6, delay: 0.08, ease: 'easeOut' }}
-              className={`absolute h-64 w-64 rounded-full border-2 ${
-                isCenterShieldBreak ? 'border-[#B5FAF3]' : 'border-[#C89B3C]'
+                isCenterReviveEvent
+                  ? 'border-[#C89B3C]'
+                  : isCenterShieldEvent
+                    ? 'border-[#0AC8B9]'
+                    : 'border-[#FF4655]'
               }`}
             />
 
-            {/* Center Spotlight Champion Card */}
             <motion.div
               initial={{ scale: 0.72, y: 24, opacity: 0 }}
               animate={{ scale: [0.72, 1.05, 1], y: 0, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0, y: -12 }}
               transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
               className={`relative w-full max-w-sm overflow-hidden rounded-xl border-2 bg-[#091428] shadow-[0_24px_80px_rgba(0,0,0,0.9)] ${
-                isCenterShieldBreak
-                  ? 'border-[#0AC8B9] shadow-[0_0_60px_rgba(10,200,185,0.45)]'
-                  : 'border-[#FF4655] shadow-[0_0_60px_rgba(232,64,87,0.5)]'
+                isCenterReviveEvent
+                  ? 'border-[#C89B3C] shadow-[0_0_60px_rgba(200,155,60,0.5)]'
+                  : isCenterShieldEvent
+                    ? 'border-[#0AC8B9] shadow-[0_0_60px_rgba(10,200,185,0.45)]'
+                    : 'border-[#FF4655] shadow-[0_0_60px_rgba(232,64,87,0.5)]'
               }`}
             >
-              {/* Artwork */}
               <motion.div
                 initial={{ filter: 'grayscale(0%) brightness(1.15)' }}
                 animate={{
-                  filter: isCenterShieldBreak
-                    ? 'grayscale(0%) brightness(1.05)'
-                    : 'grayscale(100%) brightness(0.45) contrast(1.25)',
+                  filter: isCenterBanEvent
+                    ? 'grayscale(100%) brightness(0.45) contrast(1.25)'
+                    : 'grayscale(0%) brightness(1.1)',
                 }}
                 transition={{ delay: 0.22, duration: 0.3 }}
                 className={`relative flex h-44 flex-col items-center justify-center bg-gradient-to-br ${centerVisual.gradient} p-6`}
@@ -444,36 +550,46 @@ export function BanArenaView({
                 </div>
               </motion.div>
 
-              {/* Nameplate */}
               <div className="border-t border-[#1E2E47] bg-[#061020] px-6 py-5 text-center">
                 <p
                   className={`font-mono text-[11px] font-black uppercase tracking-[0.28em] ${
-                    isCenterShieldBreak ? 'text-[#0AC8B9]' : 'text-[#FF4655]'
+                    isCenterReviveEvent
+                      ? 'text-[#C89B3C]'
+                      : isCenterShieldEvent
+                        ? 'text-[#0AC8B9]'
+                        : 'text-[#FF4655]'
                   }`}
                 >
-                  {isCenterShieldBreak
-                    ? 'SHIELD SHATTERED'
-                    : centerBanEvent.log.type === 'AUTO_BAN'
-                      ? 'TIMEOUT AUTO-BAN'
-                      : 'CHAMPION BANNED'}
+                  {eventType === 'ITEM_REVIVE'
+                    ? 'GUARDIAN ANGEL · REVIVED'
+                    : eventType === 'ITEM_SHIELD'
+                      ? 'ZHONYA SHIELD ACTIVATED'
+                      : eventType === 'SHIELD_BREAK'
+                        ? 'SHIELD SHATTERED'
+                        : eventType === 'AUTO_BAN'
+                          ? 'TIMEOUT AUTO-BAN'
+                          : 'CHAMPION BANNED'}
                 </p>
                 <h3
                   className={`mt-1.5 text-2xl font-black tracking-tight ${
-                    isCenterShieldBreak ? 'text-[#F0E6D2]' : 'text-[#A9B5C7] line-through'
+                    isCenterBanEvent ? 'text-[#A9B5C7] line-through' : 'text-[#F0E6D2]'
                   }`}
                 >
                   {centerBanEvent.log.restaurantName}
                 </h3>
                 <p className="mt-2 text-xs font-semibold text-[#8A95A5]">
                   <span className="text-[#C89B3C]">{centerBanEvent.log.actorName}</span>
-                  {isCenterShieldBreak
-                    ? ' 님이 중복 방어 쉴드를 파괴했습니다!'
-                    : ' 님이 오늘의 후보에서 영구 제외했습니다.'}
+                  {eventType === 'ITEM_REVIVE'
+                    ? ' 님이 수호천사로 부활시켰습니다!'
+                    : eventType === 'ITEM_SHIELD'
+                      ? ' 님이 밴 방어권(SHIELD +1)을 장착했습니다!'
+                      : eventType === 'SHIELD_BREAK'
+                        ? ' 님이 방어 쉴드를 파괴했습니다!'
+                        : ' 님이 오늘의 후보에서 영구 제외했습니다.'}
                 </p>
               </div>
 
-              {/* Giant Diagonal Slash & Metallic Stamp Overlay */}
-              {!isCenterShieldBreak ? (
+              {isCenterBanEvent ? (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <svg
                     viewBox="0 0 320 300"
@@ -522,9 +638,29 @@ export function BanArenaView({
                   transition={{ delay: 0.16, type: 'spring', stiffness: 420, damping: 22 }}
                   className="pointer-events-none absolute inset-x-0 top-14 flex justify-center"
                 >
-                  <div className="inline-flex items-center gap-2 rounded-md border-2 border-[#0AC8B9] bg-[#041826]/95 px-5 py-2 font-mono text-base font-black tracking-[0.22em] text-[#0AC8B9] shadow-[0_0_28px_rgba(10,200,185,0.75)]">
-                    <Shield className="h-5 w-5" />
-                    SHIELD BROKEN
+                  <div
+                    className={`inline-flex items-center gap-2 rounded-md border-2 px-5 py-2 font-mono text-base font-black tracking-[0.22em] ${
+                      isCenterReviveEvent
+                        ? 'border-[#C89B3C] bg-[#1B1506]/95 text-[#F0E6D2] shadow-[0_0_28px_rgba(200,155,60,0.75)]'
+                        : 'border-[#0AC8B9] bg-[#041826]/95 text-[#0AC8B9] shadow-[0_0_28px_rgba(10,200,185,0.75)]'
+                    }`}
+                  >
+                    {isCenterReviveEvent ? (
+                      <>
+                        <Sparkles className="h-5 w-5 text-[#C89B3C]" />
+                        REVIVED
+                      </>
+                    ) : eventType === 'ITEM_SHIELD' ? (
+                      <>
+                        <Shield className="h-5 w-5" />
+                        SHIELD +1
+                      </>
+                    ) : (
+                      <>
+                        <Shield className="h-5 w-5" />
+                        SHIELD BROKEN
+                      </>
+                    )}
                   </div>
                 </motion.div>
               )}
@@ -619,9 +755,9 @@ export function BanArenaView({
         </div>
       </section>
 
-      {/* LoL 3-Column Ban-Pick Client Layout: Left Team | Center Arena | Right Team */}
+      {/* LoL 3-Column Ban-Pick Client Layout */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[235px_1fr_235px] lg:items-start">
-        {/* LEFT LANE (BLUE SIDE PLAYERS & THEIR PICKS) */}
+        {/* LEFT LANE */}
         <aside className="order-2 space-y-3 lg:order-1">
           <div className="flex items-center justify-between border-b border-[#0AC8B9]/30 pb-1.5">
             <span className="font-mono text-[10px] font-black uppercase tracking-[0.22em] text-[#0AC8B9]">
@@ -632,14 +768,62 @@ export function BanArenaView({
           {leftLane.map(({ uid, idx }) => renderPlayerSlot(uid, idx, 'blue'))}
         </aside>
 
-        {/* CENTER STAGE (CHAMPION POOL + LOCK-IN BAN BAR) */}
+        {/* CENTER STAGE */}
         <div className="order-1 space-y-4 lg:order-2">
+          {/* Active Item Targeting Banner */}
+          {activeItemMode && (
+            <div className="flex items-center justify-between rounded-lg border border-[#C89B3C] bg-[#1A1508] px-4 py-2.5 text-xs">
+              <span className="font-bold text-[#F0E6D2]">
+                {activeItemMode === 'ban_shield'
+                  ? '🛡️ 밴 방어권 활성화: 쉴드를 부여할 생존 식당 카드를 클릭하세요.'
+                  : activeItemMode === 'revive_ga'
+                    ? '👼 수호천사 활성화: 부활시킬 BANNED 식당 카드를 클릭하세요.'
+                    : '👁️ 제어 와드 활성화: 추천인을 확인할 식당 카드를 클릭하세요.'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setActiveItemMode(null)}
+                className="ml-2 shrink-0 rounded border border-[#785A28] px-2 py-0.5 font-mono text-[10px] text-[#C89B3C] hover:bg-[#C89B3C] hover:text-[#010A13]"
+              >
+                취소
+              </button>
+            </div>
+          )}
+
+          {itemNotice && (
+            <div
+              className={`flex items-center justify-between rounded-lg border px-4 py-2.5 text-xs font-semibold ${
+                itemNotice.type === 'ok'
+                  ? 'border-[#0AC8B9]/60 bg-[#051B28] text-[#B5FAF3]'
+                  : 'border-[#E84057]/60 bg-[#1B0910] text-[#FF7A85]'
+              }`}
+            >
+              <span>{itemNotice.text}</span>
+              <button
+                type="button"
+                onClick={() => setItemNotice(null)}
+                className="ml-2 text-[#8A95A5] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* Champion Cards Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {room.nominations.map((item) => {
-              const canSelect = isMyTurn && !item.isBanned && !isUpdating;
-              const isSelected = activeSelectedNomination?.restaurant.id === item.restaurant.id;
+              const isItemTargetable =
+                (activeItemMode === 'ban_shield' && !item.isBanned && item.shield < 2) ||
+                (activeItemMode === 'revive_ga' && item.isBanned) ||
+                activeItemMode === 'control_ward';
+
+              const canSelectForBan = !activeItemMode && isMyTurn && !item.isBanned && !isUpdating;
+              const isInteractive = isItemTargetable || canSelectForBan;
+              const isSelected =
+                !activeItemMode && activeSelectedNomination?.restaurant.id === item.restaurant.id;
               const visual = getCategoryVisual(item.restaurant.category);
               const isShieldBreaking = shieldHitId === item.restaurant.id;
+              const revealedOwners = revealedMap[item.restaurant.id];
 
               return (
                 <motion.div
@@ -649,22 +833,28 @@ export function BanArenaView({
                   animate={{
                     opacity: 1,
                     y: 0,
-                    scale: item.isBanned ? 0.96 : isSelected ? 1.03 : 1,
+                    scale: item.isBanned && !isItemTargetable ? 0.96 : isSelected ? 1.03 : 1,
                   }}
-                  whileHover={canSelect ? { y: -4, scale: 1.02 } : undefined}
-                  whileTap={canSelect ? { scale: 0.97 } : undefined}
+                  whileHover={isInteractive ? { y: -4, scale: 1.02 } : undefined}
+                  whileTap={isInteractive ? { scale: 0.97 } : undefined}
                   transition={{ type: 'spring', stiffness: 360, damping: 26 }}
                   onClick={() => {
-                    if (canSelect) handleSelectCard(item.restaurant.id);
+                    if (isInteractive) void handleCardClick(item);
                   }}
                   className={`group relative flex flex-col overflow-hidden rounded-lg border transition-all ${
-                    item.isBanned
-                      ? 'border-[#3A1620] bg-[#060B12]'
-                      : isSelected
-                        ? 'border-[#FF4655] bg-[#160A14] ring-2 ring-[#FF4655]/70 shadow-[0_0_32px_rgba(255,70,85,0.5)]'
-                        : canSelect
-                          ? 'hex-sheen cursor-pointer border-[#C89B3C]/65 bg-[#091428] hover:border-[#FF4655] hover:shadow-[0_0_22px_rgba(232,64,87,0.35)]'
-                          : 'border-[#2B3E58] bg-[#091428]'
+                    isItemTargetable
+                      ? activeItemMode === 'revive_ga'
+                        ? 'cursor-pointer border-[#C89B3C] bg-[#171206] ring-2 ring-[#C89B3C]/70 shadow-[0_0_26px_rgba(200,155,60,0.45)]'
+                        : activeItemMode === 'ban_shield'
+                          ? 'cursor-pointer border-[#0AC8B9] bg-[#051B28] ring-2 ring-[#0AC8B9]/70 shadow-[0_0_26px_rgba(10,200,185,0.4)]'
+                          : 'cursor-pointer border-[#C084FC] bg-[#140A24] ring-2 ring-[#C084FC]/70 shadow-[0_0_26px_rgba(192,132,252,0.4)]'
+                      : item.isBanned
+                        ? 'border-[#3A1620] bg-[#060B12]'
+                        : isSelected
+                          ? 'border-[#FF4655] bg-[#160A14] ring-2 ring-[#FF4655]/70 shadow-[0_0_32px_rgba(255,70,85,0.5)]'
+                          : canSelectForBan
+                            ? 'hex-sheen cursor-pointer border-[#C89B3C]/65 bg-[#091428] hover:border-[#FF4655] hover:shadow-[0_0_22px_rgba(232,64,87,0.35)]'
+                            : 'border-[#2B3E58] bg-[#091428]'
                   }`}
                 >
                   {/* Card Artwork */}
@@ -692,7 +882,7 @@ export function BanArenaView({
                         </span>
                       ) : !item.isBanned && item.shield > 0 ? (
                         <span
-                          title="2명 이상 중복 추천! BAN 1회 방어 쉴드"
+                          title="밴 방어권 쉴드 활성화"
                           className="inline-flex items-center gap-1 rounded border border-[#0AC8B9] bg-[#0AC8B9]/20 px-1.5 py-0.5 font-mono text-[9px] font-black text-[#0AC8B9]"
                         >
                           <Shield className="h-2.5 w-2.5" />
@@ -709,9 +899,10 @@ export function BanArenaView({
                       <span className="font-mono text-[9px] font-bold tracking-[0.18em] text-[#C89B3C]">
                         {visual.code}
                       </span>
-                      {!item.isBanned && item.shield > 0 && !isSelected && (
-                        <span className="font-mono text-[9px] text-[#9AA6B8]">
-                          {item.restaurant.walkMinutes}m
+                      {revealedOwners && (
+                        <span className="inline-flex items-center gap-1 rounded bg-[#2B124C]/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#E9D5FF]">
+                          <Eye className="h-2.5 w-2.5" />
+                          {revealedOwners.join(', ')}
                         </span>
                       )}
                     </div>
@@ -742,16 +933,20 @@ export function BanArenaView({
                       <span className="truncate text-[#6B7A8F]">
                         {item.restaurant.tags.slice(0, 2).map((t) => `#${t}`).join(' ')}
                       </span>
-                      {canSelect && (
+                      {isItemTargetable ? (
+                        <span className="shrink-0 font-mono font-black tracking-wider text-[#C89B3C]">
+                          USE ITEM
+                        </span>
+                      ) : canSelectForBan ? (
                         <span className="shrink-0 font-mono font-black tracking-wider text-[#FF4655]">
                           {isSelected ? 'SELECTED' : 'AIM'}
                         </span>
-                      )}
+                      ) : null}
                     </div>
                   </div>
 
-                  {/* Targeting Reticle (Visible on hover OR locked when selected) */}
-                  {canSelect && (
+                  {/* Targeting Reticle */}
+                  {canSelectForBan && (
                     <div
                       className={`pointer-events-none absolute inset-0 flex items-center justify-center transition-all duration-200 ${
                         isSelected
@@ -766,7 +961,6 @@ export function BanArenaView({
                     </div>
                   )}
 
-                  {/* Shield Shatter Flash */}
                   {isShieldBreaking && (
                     <div className="animate-shield-flash pointer-events-none absolute inset-0 z-20 flex items-center justify-center border-2 border-[#0AC8B9] bg-[#0AC8B9]/25">
                       <span className="rounded border border-[#0AC8B9] bg-[#010A13]/90 px-2.5 py-1 font-mono text-[10px] font-black tracking-widest text-[#0AC8B9]">
@@ -811,7 +1005,7 @@ export function BanArenaView({
                         </svg>
                         <div className="relative z-10 flex -rotate-6 flex-col items-center">
                           <div className="rounded border-2 border-[#FF4655] bg-[#140508]/95 px-3 py-0.5 font-mono text-xs font-black tracking-[0.24em] text-[#FF4655] shadow-[0_0_18px_rgba(255,70,85,0.6)]">
-                            BANNED
+                            {activeItemMode === 'revive_ga' ? 'CLICK TO REVIVE' : 'BANNED'}
                           </div>
                           <span className="mt-1 rounded bg-[#010A13]/90 px-1.5 py-0.5 font-mono text-[9px] font-bold text-[#D4CCB8]">
                             by {item.bannedBy}
@@ -824,6 +1018,65 @@ export function BanArenaView({
               );
             })}
           </div>
+
+          {/* Item Quick-Use Loadout Bar */}
+          {authUser && (
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-lg border border-[#24344D] bg-[#06101F]/95 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#C89B3C]">
+                  ITEMS
+                </span>
+                {SHOP_ITEMS.map((item) => {
+                  const qty = authUser.items[item.key] ?? 0;
+                  const isActive = activeItemMode === item.key;
+                  const canUseRevive = item.key !== 'revive_ga' || bannedList.length > 0;
+                  const disabled = qty < 1 || isUpdating || !canUseRevive;
+
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        setItemNotice(null);
+                        setActiveItemMode((prev) => (prev === item.key ? null : item.key));
+                      }}
+                      className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1.5 text-xs font-bold transition ${
+                        isActive
+                          ? 'border-[#C89B3C] bg-[#C89B3C] text-[#010A13] shadow-[0_0_14px_rgba(200,155,60,0.45)]'
+                          : disabled
+                            ? 'cursor-not-allowed border-[#1B283C] bg-[#040B16] text-[#475569]'
+                            : 'border-[#2B3E58] bg-[#091428] text-[#D4CCB8] hover:border-[#C89B3C] hover:text-white'
+                      }`}
+                    >
+                      <ItemBadgeIcon itemKey={item.key} className="h-3.5 w-3.5" />
+                      <span>{item.name}</span>
+                      <span
+                        className={`rounded px-1 font-mono text-[10px] ${
+                          isActive
+                            ? 'bg-[#010A13]/20 text-[#010A13]'
+                            : qty > 0
+                              ? 'bg-[#0AC8B9]/20 text-[#0AC8B9]'
+                              : 'bg-[#111B2B] text-[#475569]'
+                        }`}
+                      >
+                        x{qty}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={onOpenShop}
+                className="inline-flex items-center gap-1 rounded border border-[#785A28]/60 bg-[#091428] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#C89B3C] hover:border-[#C89B3C]"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                상점
+              </button>
+            </div>
+          )}
 
           {/* LoL Lock-In BAN Confirmation Dock */}
           <div
@@ -890,7 +1143,7 @@ export function BanArenaView({
           </div>
         </div>
 
-        {/* RIGHT LANE (RED SIDE PLAYERS & THEIR PICKS) */}
+        {/* RIGHT LANE */}
         <aside className="order-3 space-y-3">
           <div className="flex items-center justify-between border-b border-[#C89B3C]/30 pb-1.5">
             <span className="font-mono text-[10px] text-[#6B7A8F]">{rightLane.length} PLAYERS</span>
@@ -931,23 +1184,33 @@ export function BanArenaView({
                 initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 className={`min-w-[180px] shrink-0 rounded border px-3 py-2 text-xs ${
-                  log.type === 'SHIELD_BREAK'
-                    ? 'border-[#0AC8B9]/40 bg-[#051B28]'
-                    : 'border-[#E84057]/35 bg-[#170910]'
+                  log.type === 'ITEM_REVIVE'
+                    ? 'border-[#C89B3C]/50 bg-[#1B1506]'
+                    : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
+                      ? 'border-[#0AC8B9]/40 bg-[#051B28]'
+                      : 'border-[#E84057]/35 bg-[#170910]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-bold text-[#F0E6D2]">{log.actorName}</span>
                   <span
                     className={`font-mono text-[9px] font-black uppercase tracking-wider ${
-                      log.type === 'SHIELD_BREAK' ? 'text-[#0AC8B9]' : 'text-[#FF4655]'
+                      log.type === 'ITEM_REVIVE'
+                        ? 'text-[#C89B3C]'
+                        : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
+                          ? 'text-[#0AC8B9]'
+                          : 'text-[#FF4655]'
                     }`}
                   >
-                    {log.type === 'SHIELD_BREAK'
-                      ? 'SHIELD'
-                      : log.type === 'AUTO_BAN'
-                        ? 'AUTO'
-                        : 'BAN'}
+                    {log.type === 'ITEM_REVIVE'
+                      ? 'REVIVE'
+                      : log.type === 'ITEM_SHIELD'
+                        ? 'SHIELD+1'
+                        : log.type === 'SHIELD_BREAK'
+                          ? 'BREAK'
+                          : log.type === 'AUTO_BAN'
+                            ? 'AUTO'
+                            : 'BAN'}
                   </span>
                 </div>
                 <div className="mt-0.5 truncate font-bold text-[#C89B3C]">

@@ -1,14 +1,35 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { MapPin, RotateCcw, Volume2, VolumeX, Search, Check, History, Swords } from 'lucide-react';
+import {
+  MapPin,
+  RotateCcw,
+  Volume2,
+  VolumeX,
+  Search,
+  Check,
+  History,
+  Swords,
+  Coins,
+  ShoppingBag,
+  LogOut,
+  LogIn,
+} from 'lucide-react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
-import { generateUserId } from '@/lib/game-engine';
 import { playBanSound, playShieldBreakSound } from '@/lib/sound';
 import { DraftView } from '@/components/DraftView';
-import { BanArenaView } from '@/components/BanArenaView';
+import { BanArenaView, type UseItemResult } from '@/components/BanArenaView';
 import { ResultView } from '@/components/ResultView';
-import type { LunchHistoryItem, LunchRoom, OfficeSettings, Restaurant } from '@/types/bapban';
+import { AuthModal } from '@/components/AuthModal';
+import { ShopModal } from '@/components/ShopModal';
+import type {
+  AuthUser,
+  ItemKey,
+  LunchHistoryItem,
+  LunchRoom,
+  OfficeSettings,
+  Restaurant,
+} from '@/types/bapban';
 
 interface LocationOption {
   name: string;
@@ -27,10 +48,10 @@ export default function HomePage() {
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [apiMode, setApiMode] = useState<'kakao' | 'demo'>('demo');
 
-  const [userId, setUserId] = useState('');
-  const [nickname, setNickname] = useState('');
-  const [showNicknameModal, setShowNicknameModal] = useState(false);
-  const [nicknameInput, setNicknameInput] = useState('');
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [showShopModal, setShowShopModal] = useState(false);
 
   const [showOfficeModal, setShowOfficeModal] = useState(false);
   const [locationQuery, setLocationQuery] = useState('');
@@ -46,7 +67,24 @@ export default function HomePage() {
 
   const prevLogCountRef = useRef<number>(0);
 
-  // 1. Load identity & today's shared daily session
+  const userId = authUser?.id ?? '';
+  const nickname = authUser?.nickname ?? '';
+
+  const refreshAuthUser = useCallback(async () => {
+    try {
+      const res = await fetch('/api/auth/me', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as { user: AuthUser | null };
+        setAuthUser(data.user);
+        if (!data.user) {
+          setShowAuthModal(true);
+        }
+      }
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
   const fetchDailySession = useCallback(async () => {
     setLoading(true);
     setLoadError('');
@@ -76,27 +114,13 @@ export default function HomePage() {
     }
   }, []);
 
+  // 1. Boot: load authenticated account + today's daily session
   useEffect(() => {
     const boot = async () => {
-      let storedId = localStorage.getItem('bapban_user_id');
-      if (!storedId) {
-        storedId = generateUserId();
-        localStorage.setItem('bapban_user_id', storedId);
-      }
-      setUserId(storedId);
-
-      const storedName = localStorage.getItem('bapban_nickname');
-      if (storedName) {
-        setNickname(storedName);
-        setNicknameInput(storedName);
-      } else {
-        setShowNicknameModal(true);
-      }
-
-      await fetchDailySession();
+      await Promise.all([refreshAuthUser(), fetchDailySession()]);
     };
     void boot();
-  }, [fetchDailySession]);
+  }, [refreshAuthUser, fetchDailySession]);
 
   // 2. Subscribe to Supabase Realtime for today's shared room
   const roomCode = room?.code;
@@ -119,14 +143,19 @@ export default function HomePage() {
           const nextLogCount = updated.ban_logs?.length ?? 0;
           if (nextLogCount > prevLogCountRef.current && updated.ban_logs?.[0]) {
             const latest = updated.ban_logs[0];
-            if (latest.type === 'SHIELD_BREAK') {
+            if (latest.type === 'SHIELD_BREAK' || latest.type === 'ITEM_SHIELD') {
               playShieldBreakSound(muted);
-            } else {
+            } else if (latest.type === 'BAN' || latest.type === 'AUTO_BAN') {
               playBanSound(muted);
             }
           }
           prevLogCountRef.current = nextLogCount;
           setRoom(updated);
+
+          // Refresh user points when a match reaches RESULT
+          if (updated.phase === 'RESULT') {
+            void refreshAuthUser();
+          }
         }
       )
       .subscribe();
@@ -134,9 +163,9 @@ export default function HomePage() {
     return () => {
       void supabase.removeChannel(channel);
     };
-  }, [roomCode, muted]);
+  }, [roomCode, muted, refreshAuthUser]);
 
-  // 3. Auto-join shared daily room when nickname is ready
+  // 3. Auto-join shared daily room when logged in
   const isJoined = Boolean(room?.participants.some((p) => p.id === userId));
   useEffect(() => {
     if (!room || !userId || !nickname || isJoined) return;
@@ -190,20 +219,26 @@ export default function HomePage() {
       if (res.ok) {
         const data = (await res.json()) as { room: LunchRoom };
         setRoom(data.room);
+        if (data.room.phase === 'RESULT') {
+          void refreshAuthUser();
+        }
       }
     } finally {
       setIsUpdating(false);
     }
-  }, []);
+  }, [refreshAuthUser]);
 
-  const handleConfirmNickname = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = nicknameInput.trim().slice(0, 12);
-    if (!clean || !userId) return;
-    localStorage.setItem('bapban_nickname', clean);
-    setNickname(clean);
-    setShowNicknameModal(false);
-    await callSessionApi({ action: 'join', userId, name: clean });
+  const handleAuthSuccess = async (user: AuthUser) => {
+    setAuthUser(user);
+    setShowAuthModal(false);
+    await callSessionApi({ action: 'join', userId: user.id, name: user.nickname });
+  };
+
+  const handleLogout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    setAuthUser(null);
+    setShowShopModal(false);
+    setShowAuthModal(true);
   };
 
   const handleSearchRestaurantsRemote = useCallback(
@@ -234,6 +269,10 @@ export default function HomePage() {
   );
 
   const handleSavePicks = async (pickedIds: string[], ready: boolean) => {
+    if (!userId) {
+      setShowAuthModal(true);
+      return;
+    }
     await callSessionApi({ action: 'pick', userId, pickedIds, ready });
   };
 
@@ -246,6 +285,36 @@ export default function HomePage() {
       await callSessionApi({ action: 'ban', userId, restaurantId, isAuto });
     },
     [callSessionApi, userId]
+  );
+
+  const handleUseItem = useCallback(
+    async (itemKey: ItemKey, restaurantId: string): Promise<UseItemResult> => {
+      setIsUpdating(true);
+      try {
+        const res = await fetch('/api/session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'use_item', itemKey, restaurantId }),
+        });
+        const data = (await res.json()) as {
+          room?: LunchRoom;
+          user?: AuthUser;
+          error?: string;
+          revealed?: { restaurantId: string; restaurantName: string; nominatedBy: string[] };
+        };
+        if (!res.ok) {
+          return { ok: false, error: data.error ?? '아이템 사용에 실패했습니다.' };
+        }
+        if (data.room) setRoom(data.room);
+        if (data.user) setAuthUser(data.user);
+        return { ok: true, revealed: data.revealed };
+      } catch {
+        return { ok: false, error: '네트워크 오류가 발생했습니다.' };
+      } finally {
+        setIsUpdating(false);
+      }
+    },
+    []
   );
 
   const handleResetToday = async () => {
@@ -342,7 +411,7 @@ export default function HomePage() {
               </span>
             </div>
             {todayDate && (
-              <span className="hidden rounded border border-[#24344D] bg-[#091428] px-2.5 py-0.5 font-mono text-[11px] text-[#8A95A5] sm:inline-block">
+              <span className="hidden rounded border border-[#24344D] bg-[#091428] px-2.5 py-0.5 font-mono text-[11px] text-[#8A95A5] md:inline-block">
                 {todayDate} · DAILY ARENA
               </span>
             )}
@@ -359,7 +428,7 @@ export default function HomePage() {
                 className="inline-flex items-center gap-1.5 rounded border border-[#785A28]/60 bg-[#091428] px-2.5 py-1.5 text-xs font-semibold text-[#F0E6D2] transition hover:border-[#C89B3C]"
               >
                 <MapPin className="h-3.5 w-3.5 text-[#E84057]" />
-                <span className="max-w-[96px] truncate sm:max-w-none">{office.office_name}</span>
+                <span className="max-w-[84px] truncate sm:max-w-none">{office.office_name}</span>
                 <span className="hidden font-mono text-[11px] text-[#C89B3C] sm:inline">
                   {office.radius >= 1000
                     ? `${(office.radius / 1000).toFixed(office.radius % 1000 === 0 ? 0 : 1)}km`
@@ -385,20 +454,51 @@ export default function HomePage() {
               title="오늘 밴픽 초기화"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              <span>리셋</span>
+              <span className="hidden sm:inline">리셋</span>
             </button>
 
-            {nickname && (
-              <button
-                type="button"
-                onClick={() => {
-                  setNicknameInput(nickname);
-                  setShowNicknameModal(true);
-                }}
-                className="hidden rounded border border-[#0AC8B9]/50 bg-[#0AC8B9]/10 px-2.5 py-1.5 text-xs font-bold text-[#B5FAF3] transition hover:border-[#0AC8B9] sm:inline-block"
-              >
-                {nickname}
-              </button>
+            {/* Account Points & Item Shop */}
+            {authUser ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void refreshAuthUser();
+                    setShowShopModal(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded border border-[#C89B3C]/70 bg-[#1B1609] px-2.5 py-1.5 font-mono text-xs font-black text-[#F0E6D2] transition hover:border-[#C89B3C] hover:brightness-110"
+                  title="아이템 상점 열기"
+                >
+                  <Coins className="h-3.5 w-3.5 text-[#C89B3C]" />
+                  <span>{authUser.points.toLocaleString()}P</span>
+                  <ShoppingBag className="ml-0.5 hidden h-3.5 w-3.5 text-[#C89B3C] sm:inline" />
+                </button>
+
+                <span className="hidden rounded border border-[#0AC8B9]/50 bg-[#0AC8B9]/10 px-2.5 py-1.5 text-xs font-bold text-[#B5FAF3] sm:inline-block">
+                  {authUser.nickname}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  className="rounded border border-[#24344D] bg-[#091428] p-1.5 text-[#9AA6B8] transition hover:border-[#E84057] hover:text-[#FF4655]"
+                  title="로그아웃"
+                  aria-label="로그아웃"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </>
+            ) : (
+              authChecked && (
+                <button
+                  type="button"
+                  onClick={() => setShowAuthModal(true)}
+                  className="inline-flex items-center gap-1 rounded border border-[#C89B3C] bg-[#C89B3C] px-3 py-1.5 text-xs font-black text-[#010A13] hover:brightness-110"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  로그인
+                </button>
+              )
             )}
 
             <button
@@ -540,15 +640,22 @@ export default function HomePage() {
               <BanArenaView
                 room={room}
                 currentUserId={userId}
+                authUser={authUser}
                 muted={muted}
                 isUpdating={isUpdating}
                 onBanRestaurant={handleBanRestaurant}
+                onUseItem={handleUseItem}
+                onOpenShop={() => {
+                  void refreshAuthUser();
+                  setShowShopModal(true);
+                }}
               />
             )}
 
             {room.phase === 'RESULT' && (
               <ResultView
                 room={room}
+                currentUserId={userId}
                 muted={muted}
                 isUpdating={isUpdating}
                 onReset={handleResetToday}
@@ -558,50 +665,22 @@ export default function HomePage() {
         )}
       </main>
 
-      {/* Nickname Modal */}
-      {showNicknameModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/80 p-4 backdrop-blur-sm">
-          <form
-            onSubmit={(e) => void handleConfirmNickname(e)}
-            className="w-full max-w-sm rounded-lg border border-[#C89B3C]/60 bg-[#091428] p-6 shadow-[0_0_40px_rgba(0,0,0,0.8)]"
-          >
-            <p className="font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#C89B3C]">
-              SUMMONER LOGIN
-            </p>
-            <h2 className="mt-1.5 text-xl font-black tracking-tight text-[#F0E6D2]">
-              닉네임을 입력해 주세요
-            </h2>
-            <p className="mt-1 text-xs text-[#8A95A5]">
-              접속한 모든 팀원이 오늘의 밴픽 아레나를 실시간으로 공유합니다.
-            </p>
-            <input
-              type="text"
-              autoFocus
-              maxLength={12}
-              value={nicknameInput}
-              onChange={(e) => setNicknameInput(e.target.value)}
-              placeholder="닉네임을 적어주세요"
-              className="mt-4 w-full rounded border border-[#785A28]/70 bg-[#010A13] px-4 py-3 text-sm font-semibold text-[#F0E6D2] placeholder-[#5B687A] outline-none focus:border-[#C89B3C]"
-            />
-            <div className="mt-5 flex justify-end gap-2">
-              {nickname && (
-                <button
-                  type="button"
-                  onClick={() => setShowNicknameModal(false)}
-                  className="rounded border border-[#24344D] px-4 py-2 text-sm font-semibold text-[#8A95A5] hover:text-[#F0E6D2]"
-                >
-                  취소
-                </button>
-              )}
-              <button
-                type="submit"
-                className="rounded border border-[#F0E6D2]/40 bg-gradient-to-b from-[#C89B3C] to-[#946E22] px-5 py-2 text-sm font-black text-[#010A13] hover:brightness-110"
-              >
-                입장하기
-              </button>
-            </div>
-          </form>
-        </div>
+      {/* Simple Account Login / Register Modal */}
+      {showAuthModal && (
+        <AuthModal
+          canClose={Boolean(authUser)}
+          onClose={() => setShowAuthModal(false)}
+          onSuccess={(user) => void handleAuthSuccess(user)}
+        />
+      )}
+
+      {/* Hextech Item Shop Modal */}
+      {showShopModal && authUser && (
+        <ShopModal
+          user={authUser}
+          onClose={() => setShowShopModal(false)}
+          onUserUpdated={(updatedUser) => setAuthUser(updatedUser)}
+        />
       )}
 
       {/* Reset Confirm Modal */}
