@@ -72,7 +72,7 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const centerX = Number(searchParams.get('x') ?? '127.027621');
   const centerY = Number(searchParams.get('y') ?? '37.497942');
-  const radius = Math.min(2000, Math.max(100, Number(searchParams.get('radius') ?? '1000')));
+  const radius = Math.min(2000, Math.max(100, Number(searchParams.get('radius') ?? '800')));
   const query = (searchParams.get('query') ?? '').trim();
 
   const kakaoKey = process.env.KAKAO_REST_API_KEY;

@@ -11,12 +11,12 @@ create table if not exists public.office_settings (
   address text not null default '서울 강남구 강남대로 396',
   x double precision not null default 127.027621,
   y double precision not null default 37.497942,
-  radius integer not null default 1000,
+  radius integer not null default 800,
   updated_at timestamptz not null default now()
 );
 
 insert into public.office_settings (id, office_name, address, x, y, radius)
-values ('default', '강남역', '서울 강남구 강남대로 396', 127.027621, 37.497942, 1000)
+values ('default', '강남역', '서울 강남구 강남대로 396', 127.027621, 37.497942, 800)
 on conflict (id) do nothing;
 
 -- 2. Permanently hidden (blacklisted) restaurants
@@ -51,7 +51,7 @@ create table if not exists public.rooms (
   office_name text not null default '강남역',
   office_x double precision not null default 127.027621,
   office_y double precision not null default 37.497942,
-  office_radius integer not null default 1000,
+  office_radius integer not null default 800,
   participants jsonb not null default '[]'::jsonb,
   nominations jsonb not null default '[]'::jsonb,
   turn_order jsonb not null default '[]'::jsonb,

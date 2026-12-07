@@ -297,7 +297,7 @@ export default function HomePage() {
     }
   };
 
-  const handleSelectOfficeLocation = async (loc: LocationOption, radius = office?.radius ?? 1000) => {
+  const handleSelectOfficeLocation = async (loc: LocationOption, radius = office?.radius ?? 800) => {
     const res = await fetch('/api/office', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

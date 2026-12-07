@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
       typeof body.address === 'string' ? body.address.trim().slice(0, 120) : '';
     const x = Number(body.x);
     const y = Number(body.y);
-    const radius = Math.min(2000, Math.max(200, Number(body.radius ?? 1000)));
+    const radius = Math.min(2000, Math.max(200, Number(body.radius ?? 800)));
 
     if (!Number.isFinite(x) || !Number.isFinite(y)) {
       return NextResponse.json({ error: '유효하지 않은 좌표입니다.' }, { status: 400 });
