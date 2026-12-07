@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Search,
@@ -17,6 +17,7 @@ import {
   Flower2,
   Coffee,
   Utensils,
+  Loader2,
 } from 'lucide-react';
 import type { LunchRoom, Restaurant } from '@/types/bapban';
 import { playPickSound } from '@/lib/sound';
@@ -39,6 +40,7 @@ interface DraftViewProps {
     turnSeconds?: number;
     shieldEnabled?: boolean;
   }) => Promise<void>;
+  onSearchRestaurants: (query: string) => Promise<Restaurant[]>;
 }
 
 function SigilIcon({ sigil, className }: { sigil: CategoryVisual['sigil']; className?: string }) {
@@ -75,12 +77,45 @@ export function DraftView({
   onUnhideAll,
   onStartBanPhase,
   onUpdateRules,
+  onSearchRestaurants,
 }: DraftViewProps) {
   const me = room.participants.find((p) => p.id === currentUserId);
 
   const [selectedIds, setSelectedIds] = useState<string[]>(me?.pickedIds ?? []);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
+  const [remoteResults, setRemoteResults] = useState<Restaurant[]>([]);
+  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+
+  // Debounced Kakao 1km live keyword search so restaurants beyond the initial grid are always findable
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 1) return;
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      const found = await onSearchRestaurants(q);
+      if (!cancelled) {
+        setRemoteResults(found);
+        setIsSearchingRemote(false);
+      }
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [search, onSearchRestaurants]);
+
+  const handleSearchChange = (value: string) => {
+    setSearch(value);
+    if (value.trim().length < 1) {
+      setRemoteResults([]);
+      setIsSearchingRemote(false);
+    } else {
+      setIsSearchingRemote(true);
+    }
+  };
 
   const visibleRestaurants = useMemo(
     () => restaurants.filter((r) => !hiddenIds.has(r.id)),
@@ -95,7 +130,7 @@ export function DraftView({
 
   const filteredRestaurants = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return visibleRestaurants.filter((r) => {
+    const localMatches = visibleRestaurants.filter((r) => {
       if (selectedCategory !== '전체' && r.category !== selectedCategory) return false;
       if (!q) return true;
       return (
@@ -105,7 +140,19 @@ export function DraftView({
         r.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [visibleRestaurants, selectedCategory, search]);
+
+    if (!q || remoteResults.length === 0) return localMatches;
+
+    const seen = new Set(localMatches.map((r) => r.id));
+    const merged = [...localMatches];
+    for (const r of remoteResults) {
+      if (seen.has(r.id) || hiddenIds.has(r.id)) continue;
+      if (selectedCategory !== '전체' && r.category !== selectedCategory) continue;
+      seen.add(r.id);
+      merged.push(r);
+    }
+    return merged;
+  }, [visibleRestaurants, selectedCategory, search, remoteResults, hiddenIds]);
 
   const selectedRestaurants = useMemo(
     () =>
@@ -257,10 +304,22 @@ export function DraftView({
           <input
             type="text"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="식당명, 메뉴, 태그 검색..."
-            className="w-full rounded border border-[#785A28]/50 bg-[#06101E] py-2.5 pl-10 pr-4 text-sm text-[#F0E6D2] placeholder-[#5B687A] outline-none transition focus:border-[#C89B3C] focus:shadow-[0_0_12px_rgba(200,155,60,0.2)]"
+            onChange={(e) => handleSearchChange(e.target.value)}
+            placeholder="식당명, 메뉴 검색 (반경 내 카카오 실시간 검색 지원)..."
+            className="w-full rounded border border-[#785A28]/50 bg-[#06101E] py-2.5 pl-10 pr-10 text-sm text-[#F0E6D2] placeholder-[#5B687A] outline-none transition focus:border-[#C89B3C] focus:shadow-[0_0_12px_rgba(200,155,60,0.2)]"
           />
+          {isSearchingRemote ? (
+            <Loader2 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#C89B3C]" />
+          ) : search ? (
+            <button
+              type="button"
+              onClick={() => handleSearchChange('')}
+              aria-label="검색어 지우기"
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8A95A5] hover:text-[#F0E6D2]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">

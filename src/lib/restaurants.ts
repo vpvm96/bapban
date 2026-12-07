@@ -5,6 +5,8 @@ export interface KakaoPlaceDocument {
   place_name: string;
   category_name: string;
   distance: string;
+  x?: string;
+  y?: string;
   road_address_name: string;
   address_name: string;
   phone: string;
@@ -18,7 +20,26 @@ export function isLikelyLunchSpot(place: KakaoPlaceDocument): boolean {
   return !EXCLUDED_KEYWORDS.some((kw) => category.includes(kw));
 }
 
-export function mapKakaoDocumentToRestaurant(doc: KakaoPlaceDocument): Restaurant {
+export function calculateDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const R = 6371000;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+}
+
+export function mapKakaoDocumentToRestaurant(
+  doc: KakaoPlaceDocument,
+  overrideDistance?: number
+): Restaurant {
   const parts = (doc.category_name || '')
     .split(' > ')
     .map((p) => p.trim())
@@ -26,7 +47,10 @@ export function mapKakaoDocumentToRestaurant(doc: KakaoPlaceDocument): Restauran
 
   const category = parts[1] ?? '기타';
   const subCategory = parts[2] ?? category;
-  const distance = Number(doc.distance) || 200;
+  const distance =
+    typeof overrideDistance === 'number' && Number.isFinite(overrideDistance)
+      ? overrideDistance
+      : Number(doc.distance) || 200;
   const walkMinutes = Math.max(1, Math.ceil(distance / 65));
 
   const rawTags = new Set<string>([category]);

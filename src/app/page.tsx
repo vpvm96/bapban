@@ -206,6 +206,33 @@ export default function HomePage() {
     await callSessionApi({ action: 'join', userId, name: clean });
   };
 
+  const handleSearchRestaurantsRemote = useCallback(
+    async (queryText: string): Promise<Restaurant[]> => {
+      if (officeX === undefined || officeY === undefined || officeRadius === undefined) return [];
+      const clean = queryText.trim();
+      if (!clean) return [];
+      try {
+        const res = await fetch(
+          `/api/restaurants/nearby?x=${officeX}&y=${officeY}&radius=${officeRadius}&query=${encodeURIComponent(clean)}`
+        );
+        if (!res.ok) return [];
+        const data = (await res.json()) as { restaurants?: Restaurant[] };
+        const found = data.restaurants ?? [];
+        if (found.length > 0) {
+          setRestaurants((prev) => {
+            const existingIds = new Set(prev.map((r) => r.id));
+            const additions = found.filter((r) => !existingIds.has(r.id));
+            return additions.length > 0 ? [...prev, ...additions] : prev;
+          });
+        }
+        return found;
+      } catch {
+        return [];
+      }
+    },
+    [officeX, officeY, officeRadius]
+  );
+
   const handleSavePicks = async (pickedIds: string[], ready: boolean) => {
     await callSessionApi({ action: 'pick', userId, pickedIds, ready });
   };
@@ -505,6 +532,7 @@ export default function HomePage() {
                 onUnhideAll={handleUnhideAll}
                 onStartBanPhase={handleStartBanPhase}
                 onUpdateRules={handleUpdateRules}
+                onSearchRestaurants={handleSearchRestaurantsRemote}
               />
             )}
 
