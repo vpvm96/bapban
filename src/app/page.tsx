@@ -240,6 +240,13 @@ export default function HomePage() {
   };
 
   const handleLogout = async () => {
+    if (userId) {
+      await fetch('/api/session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'leave', userId }),
+      });
+    }
     await fetch('/api/auth/logout', { method: 'POST' });
     setAuthUser(null);
     setShowShopModal(false);

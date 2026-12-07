@@ -129,20 +129,57 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: '유효하지 않은 사용자입니다.' }, { status: 400 });
       }
 
-      const exists = room.participants.some((p) => p.id === userId);
+      // Filter out legacy guest/ghost participant IDs that do not exist in public.users
+      const existingIds = room.participants.map((p) => p.id).filter((id) => UUID_REGEX.test(id));
+      let validUserIds = new Set<string>([userId]);
+      if (existingIds.length > 0) {
+        const { data: validRows } = await supabase
+          .from('users')
+          .select('id')
+          .in('id', existingIds);
+        validUserIds = new Set<string>([
+          userId,
+          ...(validRows ?? []).map((row) => String(row.id)),
+        ]);
+      }
+
+      const cleanedParticipants = room.participants.filter((p) => validUserIds.has(p.id));
+      const exists = cleanedParticipants.some((p) => p.id === userId);
       const nextParticipants = exists
-        ? room.participants.map((p) => (p.id === userId ? { ...p, name } : p))
+        ? cleanedParticipants.map((p) => (p.id === userId ? { ...p, name } : p))
         : [
-            ...room.participants,
+            ...cleanedParticipants,
             {
               id: userId,
               name,
-              isHost: room.participants.length === 0,
+              isHost: cleanedParticipants.length === 0,
               ready: false,
               pickedIds: [],
             },
           ];
 
+      const { data: updated, error } = await supabase
+        .from('rooms')
+        .update({
+          participants: nextParticipants,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', room.id)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return NextResponse.json({ room: updated });
+    }
+
+    if (action === 'leave') {
+      const sessionUserId = await getSessionUserId();
+      const userId = sessionUserId ?? (typeof body.userId === 'string' ? body.userId.slice(0, 64) : '');
+      if (!userId) {
+        return NextResponse.json({ room });
+      }
+
+      const nextParticipants = room.participants.filter((p) => p.id !== userId);
       const { data: updated, error } = await supabase
         .from('rooms')
         .update({
