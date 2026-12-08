@@ -36,6 +36,26 @@ export function calculateDistanceMeters(
   return Math.round(2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
+export const DEFAULT_FOOD_CATEGORIES = [
+  '전체',
+  '한식',
+  '일식',
+  '중식',
+  '양식',
+  '분식',
+  '아시안',
+  '패스트푸드',
+  '치킨',
+  '카페',
+] as const;
+
+export function normalizeCategoryName(rawCategory?: string): string {
+  const trimmed = (rawCategory || '').trim();
+  if (!trimmed) return '기타';
+  if (trimmed === '아시아음식') return '아시안';
+  return trimmed;
+}
+
 export function mapKakaoDocumentToRestaurant(
   doc: KakaoPlaceDocument,
   overrideDistance?: number
@@ -45,7 +65,7 @@ export function mapKakaoDocumentToRestaurant(
     .map((p) => p.trim())
     .filter(Boolean);
 
-  const category = parts[1] ?? '기타';
+  const category = normalizeCategoryName(parts[1] ?? parts[0]);
   const subCategory = parts[2] ?? category;
   const distance =
     typeof overrideDistance === 'number' && Number.isFinite(overrideDistance)

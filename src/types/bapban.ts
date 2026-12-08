@@ -13,6 +13,19 @@ export interface Restaurant {
   mapUrl: string;
 }
 
+export interface FetchRestaurantsParams {
+  query?: string;
+  category?: string;
+  wave?: number;
+}
+
+export interface FetchRestaurantsResult {
+  restaurants: Restaurant[];
+  hasMore: boolean;
+  nextWave: number | null;
+  mode: 'kakao' | 'demo';
+}
+
 export interface OfficeSettings {
   id: string;
   office_name: string;

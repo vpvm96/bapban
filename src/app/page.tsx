@@ -25,6 +25,8 @@ import { AuthModal } from '@/components/AuthModal';
 import { ShopModal } from '@/components/ShopModal';
 import type {
   AuthUser,
+  FetchRestaurantsParams,
+  FetchRestaurantsResult,
   ItemKey,
   LunchHistoryItem,
   LunchRoom,
@@ -48,6 +50,8 @@ export default function HomePage() {
 
   const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
   const [apiMode, setApiMode] = useState<'kakao' | 'demo'>('demo');
+  const [initialHasMore, setInitialHasMore] = useState(false);
+  const [initialNextWave, setInitialNextWave] = useState<number | null>(null);
 
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -193,25 +197,37 @@ export default function HomePage() {
   const officeX = room?.office_x;
   const officeY = room?.office_y;
   const officeRadius = room?.office_radius;
+  const officeKey = `${officeX ?? ''}:${officeY ?? ''}:${officeRadius ?? ''}`;
 
   useEffect(() => {
     if (officeX === undefined || officeY === undefined || officeRadius === undefined) return;
+    let cancelled = false;
+
     const loadRestaurants = async () => {
       try {
         const res = await fetch(
-          `/api/restaurants/nearby?x=${officeX}&y=${officeY}&radius=${officeRadius}`
+          `/api/restaurants/nearby?x=${officeX}&y=${officeY}&radius=${officeRadius}&wave=0`
         );
         const data = (await res.json()) as {
           mode: 'kakao' | 'demo';
           restaurants: Restaurant[];
+          hasMore?: boolean;
+          nextWave?: number | null;
         };
+        if (cancelled) return;
         setApiMode(data.mode);
         setRestaurants(data.restaurants ?? []);
+        setInitialHasMore(Boolean(data.hasMore));
+        setInitialNextWave(data.nextWave ?? null);
       } catch {
         // Ignore
       }
     };
     void loadRestaurants();
+
+    return () => {
+      cancelled = true;
+    };
   }, [officeX, officeY, officeRadius]);
 
   const callSessionApi = useCallback(async (payload: Record<string, unknown>) => {
@@ -294,31 +310,64 @@ export default function HomePage() {
     }
   };
 
-  const handleSearchRestaurantsRemote = useCallback(
-    async (queryText: string): Promise<Restaurant[]> => {
-      if (officeX === undefined || officeY === undefined || officeRadius === undefined) return [];
-      const clean = queryText.trim();
-      if (!clean) return [];
+  const handleFetchRestaurants = useCallback(
+    async ({
+      query = '',
+      category = '',
+      wave = 0,
+    }: FetchRestaurantsParams): Promise<FetchRestaurantsResult> => {
+      if (officeX === undefined || officeY === undefined || officeRadius === undefined) {
+        return { restaurants: [], hasMore: false, nextWave: null, mode: apiMode };
+      }
+
+      const params = new URLSearchParams({
+        x: String(officeX),
+        y: String(officeY),
+        radius: String(officeRadius),
+        wave: String(wave),
+      });
+
+      const cleanQuery = query.trim();
+      if (cleanQuery) {
+        params.set('query', cleanQuery);
+      }
+      if (category && category !== '전체') {
+        params.set('category', category);
+      }
+
       try {
-        const res = await fetch(
-          `/api/restaurants/nearby?x=${officeX}&y=${officeY}&radius=${officeRadius}&query=${encodeURIComponent(clean)}`
-        );
-        if (!res.ok) return [];
-        const data = (await res.json()) as { restaurants?: Restaurant[] };
+        const res = await fetch(`/api/restaurants/nearby?${params.toString()}`);
+        if (!res.ok) {
+          return { restaurants: [], hasMore: false, nextWave: null, mode: apiMode };
+        }
+        const data = (await res.json()) as {
+          mode: 'kakao' | 'demo';
+          restaurants?: Restaurant[];
+          hasMore?: boolean;
+          nextWave?: number | null;
+        };
         const found = data.restaurants ?? [];
+
         if (found.length > 0) {
           setRestaurants((prev) => {
             const existingIds = new Set(prev.map((r) => r.id));
             const additions = found.filter((r) => !existingIds.has(r.id));
-            return additions.length > 0 ? [...prev, ...additions] : prev;
+            if (additions.length === 0) return prev;
+            return [...prev, ...additions].sort((a, b) => a.distance - b.distance);
           });
         }
-        return found;
+
+        return {
+          restaurants: found,
+          hasMore: Boolean(data.hasMore),
+          nextWave: data.nextWave ?? null,
+          mode: data.mode,
+        };
       } catch {
-        return [];
+        return { restaurants: [], hasMore: false, nextWave: null, mode: apiMode };
       }
     },
-    [officeX, officeY, officeRadius]
+    [officeX, officeY, officeRadius, apiMode]
   );
 
   const handleSavePicks = async (pickedIds: string[], ready: boolean) => {
@@ -727,11 +776,15 @@ export default function HomePage() {
           <>
             {(room.phase === 'DRAFT' || room.phase === 'LOBBY') && (
               <DraftView
+                key={officeKey}
                 room={room}
                 currentUserId={userId}
                 restaurants={restaurants}
                 hiddenIds={hiddenIds}
                 apiMode={apiMode}
+                officeKey={officeKey}
+                initialHasMore={initialHasMore}
+                initialNextWave={initialNextWave}
                 muted={muted}
                 isUpdating={isUpdating}
                 pendingAction={pendingAction}
@@ -740,7 +793,7 @@ export default function HomePage() {
                 onUnhideAll={handleUnhideAll}
                 onStartBanPhase={handleStartBanPhase}
                 onUpdateRules={handleUpdateRules}
-                onSearchRestaurants={handleSearchRestaurantsRemote}
+                onFetchRestaurants={handleFetchRestaurants}
               />
             )}
 

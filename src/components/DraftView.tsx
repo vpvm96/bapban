@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
@@ -17,10 +17,24 @@ import {
   Coffee,
   Utensils,
   Loader2,
+  ChevronDown,
 } from 'lucide-react';
-import type { LunchRoom, Restaurant } from '@/types/bapban';
+import type {
+  FetchRestaurantsParams,
+  FetchRestaurantsResult,
+  LunchRoom,
+  Restaurant,
+} from '@/types/bapban';
 import { playPickSound } from '@/lib/sound';
 import { getCategoryVisual, type CategoryVisual } from '@/lib/category-theme';
+import { DEFAULT_FOOD_CATEGORIES } from '@/lib/restaurants';
+
+interface FilterPaginationMeta {
+  loaded: boolean;
+  hasMore: boolean;
+  nextWave: number | null;
+  remoteIds: string[];
+}
 
 interface DraftViewProps {
   room: LunchRoom;
@@ -28,6 +42,9 @@ interface DraftViewProps {
   restaurants: Restaurant[];
   hiddenIds: Set<string>;
   apiMode: 'kakao' | 'demo';
+  officeKey: string;
+  initialHasMore: boolean;
+  initialNextWave: number | null;
   muted: boolean;
   isUpdating: boolean;
   pendingAction: 'pick' | 'start_ban' | 'ban' | 'reset' | null;
@@ -40,7 +57,7 @@ interface DraftViewProps {
     turnSeconds?: number;
     shieldEnabled?: boolean;
   }) => Promise<void>;
-  onSearchRestaurants: (query: string) => Promise<Restaurant[]>;
+  onFetchRestaurants: (params: FetchRestaurantsParams) => Promise<FetchRestaurantsResult>;
 }
 
 function SigilIcon({ sigil, className }: { sigil: CategoryVisual['sigil']; className?: string }) {
@@ -70,6 +87,8 @@ export function DraftView({
   restaurants,
   hiddenIds,
   apiMode,
+  initialHasMore,
+  initialNextWave,
   muted,
   isUpdating,
   pendingAction,
@@ -78,45 +97,163 @@ export function DraftView({
   onUnhideAll,
   onStartBanPhase,
   onUpdateRules,
-  onSearchRestaurants,
+  onFetchRestaurants,
 }: DraftViewProps) {
   const me = room.participants.find((p) => p.id === currentUserId);
 
   const [selectedIds, setSelectedIds] = useState<string[]>(me?.pickedIds ?? []);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
-  const [remoteResults, setRemoteResults] = useState<Restaurant[]>([]);
-  const [isSearchingRemote, setIsSearchingRemote] = useState(false);
+  const [filterMetaMap, setFilterMetaMap] = useState<Record<string, FilterPaginationMeta>>({});
+  const [isFetchingFilter, setIsFetchingFilter] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
-  // Debounced Kakao 1km live keyword search so restaurants beyond the initial grid are always findable
-  useEffect(() => {
-    const q = search.trim();
-    if (q.length < 1) return;
+  const loadMoreRef = useRef<HTMLDivElement | null>(null);
+  const inFlightKeysRef = useRef<Set<string>>(new Set());
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      const found = await onSearchRestaurants(q);
-      if (!cancelled) {
-        setRemoteResults(found);
-        setIsSearchingRemote(false);
+  const trimmedSearch = search.trim();
+  const activeFilterKey = `${selectedCategory}::${trimmedSearch.toLowerCase()}`;
+
+  const currentMeta: FilterPaginationMeta = useMemo(() => {
+    const stored = filterMetaMap[activeFilterKey];
+    if (stored) return stored;
+    if (selectedCategory === '전체' && !trimmedSearch) {
+      return {
+        loaded: true,
+        hasMore: initialHasMore,
+        nextWave: initialNextWave,
+        remoteIds: [],
+      };
+    }
+    return {
+      loaded: false,
+      hasMore: false,
+      nextWave: 0,
+      remoteIds: [],
+    };
+  }, [filterMetaMap, activeFilterKey, selectedCategory, trimmedSearch, initialHasMore, initialNextWave]);
+
+  const fetchWaveForFilter = useCallback(
+    async (category: string, query: string, wave: number, isAppend: boolean) => {
+      const cleanQuery = query.trim();
+      const filterKey = `${category}::${cleanQuery.toLowerCase()}`;
+      const requestKey = `${filterKey}::${wave}`;
+
+      if (inFlightKeysRef.current.has(requestKey)) return;
+      inFlightKeysRef.current.add(requestKey);
+
+      if (isAppend) {
+        setIsLoadingMore(true);
+      } else {
+        setIsFetchingFilter(true);
       }
+
+      try {
+        const result = await onFetchRestaurants({
+          category: category !== '전체' ? category : undefined,
+          query: cleanQuery || undefined,
+          wave,
+        });
+
+        setFilterMetaMap((prev) => {
+          const prevMeta = prev[filterKey];
+          const mergedRemoteIds = new Set<string>(isAppend ? (prevMeta?.remoteIds ?? []) : []);
+          result.restaurants.forEach((r) => mergedRemoteIds.add(r.id));
+
+          return {
+            ...prev,
+            [filterKey]: {
+              loaded: true,
+              hasMore: result.hasMore,
+              nextWave: result.nextWave,
+              remoteIds: Array.from(mergedRemoteIds),
+            },
+          };
+        });
+      } finally {
+        inFlightKeysRef.current.delete(requestKey);
+        if (isAppend) {
+          setIsLoadingMore(false);
+        } else {
+          setIsFetchingFilter(false);
+        }
+      }
+    },
+    [onFetchRestaurants]
+  );
+
+  // Debounced live Kakao search whenever user types a keyword (works with category filter too)
+  useEffect(() => {
+    if (trimmedSearch.length < 1) return;
+
+    const filterKey = `${selectedCategory}::${trimmedSearch.toLowerCase()}`;
+    if (filterMetaMap[filterKey]?.loaded) return;
+
+    const timer = setTimeout(() => {
+      void fetchWaveForFilter(selectedCategory, trimmedSearch, 0, false);
     }, 350);
 
     return () => {
-      cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, onSearchRestaurants]);
+  }, [trimmedSearch, selectedCategory, filterMetaMap, fetchWaveForFilter]);
 
   const handleSearchChange = (value: string) => {
     setSearch(value);
-    if (value.trim().length < 1) {
-      setRemoteResults([]);
-      setIsSearchingRemote(false);
+    const clean = value.trim();
+    if (clean.length < 1) {
+      setIsFetchingFilter(false);
     } else {
-      setIsSearchingRemote(true);
+      const nextKey = `${selectedCategory}::${clean.toLowerCase()}`;
+      if (!filterMetaMap[nextKey]?.loaded) {
+        setIsFetchingFilter(true);
+      }
     }
   };
+
+  const handleCategorySelect = (cat: string) => {
+    setSelectedCategory(cat);
+    const clean = search.trim();
+    const nextKey = `${cat}::${clean.toLowerCase()}`;
+
+    // If user switches to a specific category (or searches within it) and it hasn't been fetched yet, fetch from Kakao
+    if ((cat !== '전체' || clean.length > 0) && !filterMetaMap[nextKey]?.loaded) {
+      void fetchWaveForFilter(cat, clean, 0, false);
+    }
+  };
+
+  const handleLoadMore = useCallback(() => {
+    if (isLoadingMore || isFetchingFilter) return;
+    if (!currentMeta.hasMore || currentMeta.nextWave === null) return;
+    void fetchWaveForFilter(selectedCategory, trimmedSearch, currentMeta.nextWave, true);
+  }, [
+    isLoadingMore,
+    isFetchingFilter,
+    currentMeta.hasMore,
+    currentMeta.nextWave,
+    fetchWaveForFilter,
+    selectedCategory,
+    trimmedSearch,
+  ]);
+
+  // Infinite scroll observer on bottom sentinel
+  useEffect(() => {
+    const sentinel = loadMoreRef.current;
+    if (!sentinel) return;
+    if (!currentMeta.hasMore || currentMeta.nextWave === null) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          handleLoadMore();
+        }
+      },
+      { rootMargin: '320px' }
+    );
+
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [currentMeta.hasMore, currentMeta.nextWave, handleLoadMore]);
 
   const visibleRestaurants = useMemo(
     () => restaurants.filter((r) => !hiddenIds.has(r.id)),
@@ -124,36 +261,33 @@ export function DraftView({
   );
 
   const categories = useMemo(() => {
-    const cats = new Set<string>(['전체']);
+    const cats = new Set<string>(DEFAULT_FOOD_CATEGORIES);
     visibleRestaurants.forEach((r) => cats.add(r.category));
     return Array.from(cats);
   }, [visibleRestaurants]);
 
   const filteredRestaurants = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const localMatches = visibleRestaurants.filter((r) => {
-      if (selectedCategory !== '전체' && r.category !== selectedCategory) return false;
+    const q = trimmedSearch.toLowerCase();
+    const remoteIdSet = new Set(currentMeta.remoteIds);
+
+    return visibleRestaurants.filter((r) => {
+      if (selectedCategory !== '전체') {
+        const matchesCat =
+          r.category === selectedCategory || r.subCategory.includes(selectedCategory);
+        if (!matchesCat) return false;
+      }
+
       if (!q) return true;
-      return (
+
+      const matchesLocal =
         r.name.toLowerCase().includes(q) ||
         r.category.toLowerCase().includes(q) ||
         r.subCategory.toLowerCase().includes(q) ||
-        r.tags.some((t) => t.toLowerCase().includes(q))
-      );
+        r.tags.some((t) => t.toLowerCase().includes(q));
+
+      return matchesLocal || remoteIdSet.has(r.id);
     });
-
-    if (!q || remoteResults.length === 0) return localMatches;
-
-    const seen = new Set(localMatches.map((r) => r.id));
-    const merged = [...localMatches];
-    for (const r of remoteResults) {
-      if (seen.has(r.id) || hiddenIds.has(r.id)) continue;
-      if (selectedCategory !== '전체' && r.category !== selectedCategory) continue;
-      seen.add(r.id);
-      merged.push(r);
-    }
-    return merged;
-  }, [visibleRestaurants, selectedCategory, search, remoteResults, hiddenIds]);
+  }, [visibleRestaurants, selectedCategory, trimmedSearch, currentMeta.remoteIds]);
 
   const selectedRestaurants = useMemo(
     () =>
@@ -341,7 +475,7 @@ export function DraftView({
             placeholder="식당명, 메뉴 검색 (반경 내 카카오 실시간 검색 지원)..."
             className="w-full rounded border border-[#785A28]/50 bg-[#06101E] py-2.5 pl-10 pr-10 text-sm text-[#F0E6D2] placeholder-[#5B687A] outline-none transition focus:border-[#C89B3C] focus:shadow-[0_0_12px_rgba(200,155,60,0.2)]"
           />
-          {isSearchingRemote ? (
+          {isFetchingFilter ? (
             <Loader2 className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#C89B3C]" />
           ) : search ? (
             <button
@@ -360,7 +494,7 @@ export function DraftView({
             <button
               key={cat}
               type="button"
-              onClick={() => setSelectedCategory(cat)}
+              onClick={() => handleCategorySelect(cat)}
               className={`rounded border px-3 py-1.5 text-xs font-bold transition ${
                 selectedCategory === cat
                   ? 'border-[#C89B3C] bg-[#C89B3C] text-[#010A13]'
@@ -388,6 +522,29 @@ export function DraftView({
           현재 기본 데모 식당 목록을 표시 중입니다.
         </div>
       )}
+
+      {/* Loaded count & live status bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#8A95A5]">
+        <div className="flex items-center gap-2">
+          <span>
+            표시 중인 식당{' '}
+            <strong className="font-mono text-[#F0E6D2]">{filteredRestaurants.length}</strong>곳
+          </span>
+          {(isFetchingFilter || isLoadingMore) && (
+            <span className="inline-flex items-center gap-1.5 text-[#C89B3C]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              주변 식당을 추가로 불러오는 중...
+            </span>
+          )}
+        </div>
+        {apiMode === 'kakao' && (
+          <span className="font-mono text-[11px] text-[#6B7A8F]">
+            {currentMeta.hasMore
+              ? '스크롤하거나 카테고리·검색으로 더 많은 식당 탐색 가능'
+              : '현재 조건의 반경 내 식당 탐색 완료'}
+          </span>
+        )}
+      </div>
 
       {/* LoL Champion Portrait Card Grid */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
@@ -497,11 +654,34 @@ export function DraftView({
         })}
       </div>
 
-      {filteredRestaurants.length === 0 && (
+      {filteredRestaurants.length === 0 && !isFetchingFilter && (
         <div className="rounded-lg border border-[#24344D] bg-[#091428]/80 py-14 text-center text-sm text-[#8A95A5]">
           조건에 맞는 식당이 없습니다.
         </div>
       )}
+
+      {/* Infinite Scroll Sentinel & Load More Controls */}
+      <div ref={loadMoreRef} className="flex flex-col items-center justify-center py-4">
+        {isLoadingMore || isFetchingFilter ? (
+          <div className="inline-flex items-center gap-2 rounded-lg border border-[#C89B3C]/40 bg-[#091428]/90 px-4 py-2.5 text-xs font-semibold text-[#C89B3C]">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            반경 내 주변 식당을 더 불러오고 있습니다...
+          </div>
+        ) : currentMeta.hasMore && currentMeta.nextWave !== null ? (
+          <button
+            type="button"
+            onClick={handleLoadMore}
+            className="inline-flex items-center gap-1.5 rounded border border-[#785A28]/70 bg-[#091428] px-5 py-2.5 text-xs font-bold text-[#F0E6D2] transition hover:border-[#C89B3C] hover:bg-[#0D1D36]"
+          >
+            <ChevronDown className="h-4 w-4 text-[#C89B3C]" />
+            주변 식당 더 불러오기
+          </button>
+        ) : filteredRestaurants.length > 0 && apiMode === 'kakao' ? (
+          <p className="font-mono text-[11px] text-[#5B687A]">
+            — 현재 조건에서 반경 내 탐색 가능한 식당을 모두 불러왔습니다 ({filteredRestaurants.length}곳) —
+          </p>
+        ) : null}
+      </div>
 
       {/* LoL Client Bottom Lock-In Dock */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[#C89B3C]/40 bg-[#010A13]/95 shadow-[0_-10px_30px_rgba(0,0,0,0.7)] backdrop-blur-md">

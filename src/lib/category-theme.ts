@@ -75,6 +75,22 @@ const CATEGORY_MAP: Record<string, CategoryVisual> = {
     badgeClass: 'border-[#0AC8B9]/40 bg-[#0AC8B9]/15 text-[#B5FAF3]',
     sigil: 'lotus',
   },
+  아시아음식: {
+    code: 'ASIAN',
+    gradient: 'from-[#0d3533] via-[#0a1f26] to-[#07101d]',
+    accentHex: '#0AC8B9',
+    ringClass: 'border-[#0AC8B9]/45',
+    badgeClass: 'border-[#0AC8B9]/40 bg-[#0AC8B9]/15 text-[#B5FAF3]',
+    sigil: 'lotus',
+  },
+  치킨: {
+    code: 'CHICKEN',
+    gradient: 'from-[#422006] via-[#23140b] to-[#09111f]',
+    accentHex: '#FB923C',
+    ringClass: 'border-[#FB923C]/45',
+    badgeClass: 'border-[#FB923C]/40 bg-[#FB923C]/15 text-[#FED7AA]',
+    sigil: 'flame',
+  },
   카페: {
     code: 'CAFE',
     gradient: 'from-[#2f2318] via-[#1a1616] to-[#09111f]',
