@@ -532,3 +532,71 @@ export function playWinnerFanfare(muted = false): void {
     osc.stop(start + 1.5);
   });
 }
+
+/**
+ * LoL Champion Select final 10-second countdown tick:
+ * Deep heartbeat sub-pulse + metallic Hextech chronometer tick, intensifying in the last 3 seconds
+ */
+export function playCountdownTickSound(secondsLeft: number, muted = false): void {
+  if (muted) return;
+  const engine = getSoundEngine();
+  if (!engine) return;
+
+  const { ctx } = engine;
+  const now = ctx.currentTime;
+  const isFinalThree = secondsLeft <= 3;
+  const urgency = Math.max(0, Math.min(1, (11 - secondsLeft) / 10));
+
+  // 1. Deep LoL heartbeat / low timpani thump
+  const pulse = ctx.createOscillator();
+  const pulseGain = ctx.createGain();
+  pulse.type = 'sine';
+  pulse.frequency.setValueAtTime(isFinalThree ? 84 : 70, now);
+  pulse.frequency.exponentialRampToValueAtTime(34, now + 0.16);
+
+  const pulseVol = 0.18 + urgency * 0.14;
+  pulseGain.gain.setValueAtTime(0.0001, now);
+  pulseGain.gain.linearRampToValueAtTime(pulseVol, now + 0.006);
+  pulseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.24);
+
+  pulse.connect(pulseGain);
+  routeToArena(pulseGain, engine, 0.38);
+  pulse.start(now);
+  pulse.stop(now + 0.26);
+
+  // 2. Crisp Hextech metallic clockwork tick
+  playNoiseLayer(engine, now, 0.055, {
+    filterType: 'bandpass',
+    startFreq: isFinalThree ? 3200 : 2400,
+    endFreq: isFinalThree ? 1900 : 1400,
+    q: 4.0,
+    volume: 0.075 + urgency * 0.045,
+    attack: 0.002,
+    wet: 0.42,
+  });
+
+  // 3. Tense harmonic ping (pitches up on 3, 2, 1 for dramatic urgency)
+  const pingFreq =
+    secondsLeft === 1
+      ? 880.0 // A5
+      : secondsLeft === 2
+        ? 739.99 // F#5
+        : secondsLeft === 3
+          ? 659.25 // E5
+          : 587.33; // D5
+
+  const ping = ctx.createOscillator();
+  const pingGain = ctx.createGain();
+  ping.type = 'triangle';
+  ping.frequency.setValueAtTime(pingFreq, now);
+
+  const pingVol = isFinalThree ? 0.085 : 0.048;
+  pingGain.gain.setValueAtTime(0.0001, now);
+  pingGain.gain.linearRampToValueAtTime(pingVol, now + 0.004);
+  pingGain.gain.exponentialRampToValueAtTime(0.0001, now + (isFinalThree ? 0.24 : 0.15));
+
+  ping.connect(pingGain);
+  routeToArena(pingGain, engine, 0.52);
+  ping.start(now);
+  ping.stop(now + 0.26);
+}

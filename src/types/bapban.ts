@@ -60,7 +60,7 @@ export interface BanLog {
   actorName: string;
   restaurantId: string;
   restaurantName: string;
-  type: 'BAN' | 'SHIELD_BREAK' | 'AUTO_BAN' | 'ITEM_SHIELD' | 'ITEM_REVIVE';
+  type: 'BAN' | 'SHIELD_BREAK' | 'AUTO_BAN' | 'TURN_SKIP' | 'ITEM_SHIELD' | 'ITEM_REVIVE';
   createdAt: string;
 }
 

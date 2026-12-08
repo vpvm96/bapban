@@ -15,9 +15,12 @@ import {
   LogOut,
   LogIn,
   Pencil,
+  Bell,
+  BellOff,
+  Megaphone,
 } from 'lucide-react';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
-import { playBanSound, playShieldBreakSound } from '@/lib/sound';
+import { playBanSound, playPickSound, playShieldBreakSound } from '@/lib/sound';
 import { DraftView } from '@/components/DraftView';
 import { BanArenaView, type UseItemResult } from '@/components/BanArenaView';
 import { ResultView } from '@/components/ResultView';
@@ -70,15 +73,41 @@ export default function HomePage() {
   const [showHistory, setShowHistory] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >('default');
+  const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [lunchCallBanner, setLunchCallBanner] = useState<string | null>(null);
+  const [lunchCallCooldown, setLunchCallCooldown] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
   const [pendingAction, setPendingAction] = useState<'pick' | 'start_ban' | 'ban' | 'reset' | null>(null);
 
   const prevLogCountRef = useRef<number>(0);
+  const prevPhaseRef = useRef<LunchRoom['phase'] | null>(null);
+  const realtimeChannelRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null>(
+    null
+  );
+  const notificationsEnabledRef = useRef(notificationsEnabled);
+  const userIdRef = useRef('');
 
   const userId = authUser?.id ?? '';
   const nickname = authUser?.nickname ?? '';
+
+  useEffect(() => {
+    notificationsEnabledRef.current = notificationsEnabled;
+  }, [notificationsEnabled]);
+
+  useEffect(() => {
+    userIdRef.current = userId;
+  }, [userId]);
+
+  useEffect(() => {
+    if (!lunchCallBanner) return;
+    const timer = setTimeout(() => setLunchCallBanner(null), 5000);
+    return () => clearTimeout(timer);
+  }, [lunchCallBanner]);
 
   const refreshAuthUser = useCallback(async () => {
     try {
@@ -128,9 +157,121 @@ export default function HomePage() {
   useEffect(() => {
     const boot = async () => {
       await Promise.all([refreshAuthUser(), fetchDailySession()]);
+      if (typeof window !== 'undefined') {
+        const nextPermission: NotificationPermission | 'unsupported' =
+          'Notification' in window ? Notification.permission : 'unsupported';
+        setNotificationPermission(nextPermission);
+      }
     };
     void boot();
   }, [refreshAuthUser, fetchDailySession]);
+
+  const requestBrowserNotificationPermission = useCallback(async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      setNotificationPermission('unsupported');
+      return;
+    }
+    if (Notification.permission === 'default') {
+      try {
+        const result = await Notification.requestPermission();
+        setNotificationPermission(result);
+        if (result === 'granted') {
+          setNotificationsEnabled(true);
+        }
+      } catch {
+        // Ignore browser permission prompt errors
+      }
+    } else {
+      setNotificationPermission(Notification.permission);
+    }
+  }, []);
+
+  const handleToggleNotification = async () => {
+    if (notificationPermission === 'unsupported') return;
+    if (notificationPermission === 'default') {
+      await requestBrowserNotificationPermission();
+      return;
+    }
+    if (notificationPermission === 'granted') {
+      setNotificationsEnabled((prev) => !prev);
+    }
+  };
+
+  const handleCallLunchStart = async () => {
+    if (lunchCallCooldown) return;
+    setLunchCallCooldown(true);
+    setTimeout(() => setLunchCallCooldown(false), 15000);
+
+    const callerName = nickname || '팀원';
+
+    if (realtimeChannelRef.current) {
+      try {
+        await realtimeChannelRef.current.send({
+          type: 'broadcast',
+          event: 'lunch_call',
+          payload: {
+            senderId: userId,
+            senderName: callerName,
+            sentAt: Date.now(),
+          },
+        });
+      } catch {
+        // Ignore broadcast send failure
+      }
+    }
+
+    setLunchCallBanner('팀원들에게 밥밴 시작 알림을 보냈습니다.');
+  };
+
+  // Notify browser when the match transitions into BAN phase (only for locked-in participants in turn_order)
+  const currentPhase = room?.phase ?? null;
+  const currentRoomCode = room?.code ?? '';
+  const currentNominationsCount = room?.nominations.length ?? 0;
+  const currentTurnStartedAt = room?.turn_started_at ?? '';
+  const isLockedInBanParticipant = Boolean(
+    userId &&
+      room?.participants.some((p) => p.id === userId && p.ready) &&
+      room?.turn_order.includes(userId)
+  );
+
+  useEffect(() => {
+    if (!currentPhase) return;
+    const prevPhase = prevPhaseRef.current;
+    prevPhaseRef.current = currentPhase;
+
+    if (prevPhase && prevPhase !== 'BAN' && currentPhase === 'BAN' && isLockedInBanParticipant) {
+      playPickSound(muted);
+
+      if (
+        notificationsEnabled &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const notification = new Notification('BAPBAN · 밴 페이즈 시작!', {
+            body: `후보 식당 ${currentNominationsCount}곳의 밴픽이 시작되었습니다. 지금 아레나로 돌아오세요!`,
+            icon: '/icon.svg',
+            tag: `bapban-ban-start-${currentRoomCode}-${currentTurnStartedAt}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        } catch {
+          // Ignore Notification constructor errors on restricted environments
+        }
+      }
+    }
+  }, [
+    currentPhase,
+    currentRoomCode,
+    currentNominationsCount,
+    currentTurnStartedAt,
+    isLockedInBanParticipant,
+    notificationsEnabled,
+    muted,
+  ]);
 
   // 2. Subscribe to Supabase Realtime for today's shared room
   const roomCode = room?.code;
@@ -168,9 +309,40 @@ export default function HomePage() {
           }
         }
       )
+      .on('broadcast', { event: 'lunch_call' }, ({ payload }) => {
+        const data = payload as { senderId?: string; senderName?: string } | null;
+        if (!data || (data.senderId && data.senderId === userIdRef.current)) return;
+
+        const callerName = data.senderName || '팀원';
+        setLunchCallBanner(`${callerName}님이 밥밴 시작을 호출했습니다.`);
+
+        if (
+          notificationsEnabledRef.current &&
+          typeof window !== 'undefined' &&
+          'Notification' in window &&
+          Notification.permission === 'granted'
+        ) {
+          try {
+            const notification = new Notification('BAPBAN · 밥밴 시작할까요?', {
+              body: `${callerName}님이 오늘의 점심 밴픽 참여를 호출했습니다.`,
+              icon: '/icon.svg',
+              tag: 'bapban-lunch-call',
+            });
+            notification.onclick = () => {
+              window.focus();
+              notification.close();
+            };
+          } catch {
+            // Ignore Notification errors
+          }
+        }
+      })
       .subscribe();
 
+    realtimeChannelRef.current = channel;
+
     return () => {
+      realtimeChannelRef.current = null;
       void supabase.removeChannel(channel);
     };
   }, [roomCode, muted, refreshAuthUser]);
@@ -375,6 +547,9 @@ export default function HomePage() {
       setShowAuthModal(true);
       return;
     }
+    if (ready && notificationPermission === 'default') {
+      void requestBrowserNotificationPermission();
+    }
     await callSessionApi({ action: 'pick', userId, pickedIds, ready });
   };
 
@@ -541,6 +716,23 @@ export default function HomePage() {
 
             <button
               type="button"
+              disabled={lunchCallCooldown}
+              onClick={() => void handleCallLunchStart()}
+              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1.5 text-xs font-semibold transition ${
+                lunchCallCooldown
+                  ? 'cursor-default border-[#0AC8B9]/40 bg-[#0AC8B9]/10 text-[#0AC8B9]'
+                  : 'border-[#24344D] bg-[#091428] text-[#9AA6B8] hover:border-[#0AC8B9] hover:text-[#B5FAF3]'
+              }`}
+              title="접속 중인 팀원들에게 밥밴 시작 브라우저 알림 보내기"
+            >
+              <Megaphone className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">
+                {lunchCallCooldown ? '알림 전송됨' : '밥밴 호출'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShowHistory((v) => !v)}
               className="inline-flex items-center gap-1 rounded border border-[#24344D] bg-[#091428] px-2.5 py-1.5 text-xs font-semibold text-[#9AA6B8] transition hover:border-[#C89B3C] hover:text-[#F0E6D2]"
               title="최근 점심 기록"
@@ -613,6 +805,34 @@ export default function HomePage() {
               )
             )}
 
+            {notificationPermission !== 'unsupported' && (
+              <button
+                type="button"
+                onClick={() => void handleToggleNotification()}
+                className={`rounded border p-1.5 transition ${
+                  notificationPermission === 'granted' && notificationsEnabled
+                    ? 'border-[#0AC8B9]/60 bg-[#0AC8B9]/15 text-[#0AC8B9] hover:border-[#0AC8B9]'
+                    : notificationPermission === 'denied'
+                      ? 'cursor-not-allowed border-[#24344D] bg-[#091428] text-[#475569]'
+                      : 'border-[#24344D] bg-[#091428] text-[#9AA6B8] hover:border-[#C89B3C] hover:text-[#F0E6D2]'
+                }`}
+                title={
+                  notificationPermission === 'denied'
+                    ? '브라우저 설정에서 알림이 차단되어 있습니다'
+                    : notificationPermission === 'granted' && notificationsEnabled
+                      ? '밴 페이즈 시작 알림 켜짐 (클릭하여 끄기)'
+                      : '밴 페이즈 시작 브라우저 알림 켜기'
+                }
+                aria-label="브라우저 알림 설정"
+              >
+                {notificationPermission === 'granted' && notificationsEnabled ? (
+                  <Bell className="h-4 w-4" />
+                ) : (
+                  <BellOff className="h-4 w-4" />
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => setMuted((m) => !m)}
@@ -663,6 +883,25 @@ export default function HomePage() {
           })}
         </div>
       </div>
+
+      {/* Subtle Lunch Call Toast Banner */}
+      {lunchCallBanner && (
+        <div className="border-b border-[#0AC8B9]/35 bg-[#061A26]/90">
+          <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-2 text-xs text-[#B5FAF3] sm:px-6">
+            <div className="flex items-center gap-2">
+              <Megaphone className="h-3.5 w-3.5 shrink-0 text-[#0AC8B9]" />
+              <span>{lunchCallBanner}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLunchCallBanner(null)}
+              className="text-[11px] text-[#7DA8B5] hover:text-[#F0E6D2]"
+            >
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Collapsible Lunch History */}
       {showHistory && (

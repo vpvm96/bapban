@@ -166,3 +166,30 @@ export function applyBanToRoom(
     actionType,
   };
 }
+
+/** Pass the turn to the next participant without banning any restaurant when the timer expires */
+export function skipTurnOnTimeout(
+  room: LunchRoom,
+  actorName: string
+): {
+  ban_logs: BanLog[];
+  current_turn_index: number;
+  turn_started_at: string;
+} {
+  const now = new Date().toISOString();
+  const skipLog: BanLog = {
+    id: generateUserId(),
+    actorName,
+    restaurantId: '',
+    restaurantName: '시간 초과 (턴 패스)',
+    type: 'TURN_SKIP',
+    createdAt: now,
+  };
+
+  const turnCount = Math.max(1, room.turn_order.length);
+  return {
+    ban_logs: [skipLog, ...room.ban_logs].slice(0, 50),
+    current_turn_index: (room.current_turn_index + 1) % turnCount,
+    turn_started_at: now,
+  };
+}

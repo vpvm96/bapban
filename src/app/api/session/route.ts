@@ -11,6 +11,7 @@ import {
   buildNominations,
   generateUserId,
   shuffleArray,
+  skipTurnOnTimeout,
 } from '@/lib/game-engine';
 import { getSessionUserId, loadAuthUserProfile } from '@/lib/auth';
 import { WIN_REWARD_POINTS, isValidItemKey } from '@/lib/items';
@@ -331,7 +332,37 @@ export async function POST(request: NextRequest) {
       const activeParticipant = room.participants.find((p) => p.id === expectedTurnUserId);
       const actorName = activeParticipant?.name ?? '팀원';
 
-      const nextState = applyBanToRoom(room, actorName, restaurantId, isAuto);
+      // On timeout (isAuto), skip turn without banning any restaurant
+      if (isAuto) {
+        const skipped = skipTurnOnTimeout(room, actorName);
+        let query = supabase
+          .from('rooms')
+          .update({
+            ban_logs: skipped.ban_logs,
+            current_turn_index: skipped.current_turn_index,
+            turn_started_at: skipped.turn_started_at,
+            updated_at: skipped.turn_started_at,
+          })
+          .eq('id', room.id)
+          .eq('current_turn_index', room.current_turn_index);
+
+        if (room.turn_started_at) {
+          query = query.eq('turn_started_at', room.turn_started_at);
+        }
+
+        const { data: updated, error } = await query.select('*').maybeSingle();
+        if (error) throw error;
+
+        // If another client already advanced this turn simultaneously, return the latest room state
+        if (!updated) {
+          const latestRoom = await getOrCreateTodayRoom();
+          return NextResponse.json({ room: latestRoom });
+        }
+
+        return NextResponse.json({ room: updated });
+      }
+
+      const nextState = applyBanToRoom(room, actorName, restaurantId, false);
 
       let finalWinner = nextState.winner;
       if (nextState.phase === 'RESULT' && nextState.winner) {
@@ -528,7 +559,7 @@ export async function POST(request: NextRequest) {
 
     if (action === 'update_rules') {
       const maxPicks = Math.min(3, Math.max(1, Number(body.maxPicks ?? room.max_picks_per_user)));
-      const turnSeconds = [15, 20, 30].includes(Number(body.turnSeconds))
+      const turnSeconds = [15, 20, 30, 60].includes(Number(body.turnSeconds))
         ? Number(body.turnSeconds)
         : room.turn_seconds;
 

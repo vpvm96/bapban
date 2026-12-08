@@ -46,7 +46,7 @@ create table if not exists public.rooms (
   host_id text not null default 'system',
   phase text not null default 'DRAFT' check (phase in ('LOBBY', 'DRAFT', 'BAN', 'RESULT')),
   max_picks_per_user integer not null default 3,
-  turn_seconds integer not null default 20,
+  turn_seconds integer not null default 60,
   shield_enabled boolean not null default true,
   office_name text not null default '강남역',
   office_x double precision not null default 127.027621,

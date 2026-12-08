@@ -31,7 +31,7 @@ import type {
 } from '@/types/bapban';
 import { getCategoryVisual, type CategoryVisual } from '@/lib/category-theme';
 import { SHOP_ITEMS } from '@/lib/items';
-import { playPickSound } from '@/lib/sound';
+import { playCountdownTickSound, playPickSound } from '@/lib/sound';
 
 export interface UseItemResult {
   ok: boolean;
@@ -322,6 +322,7 @@ export function BanArenaView({
   const [shieldHitId, setShieldHitId] = useState<string | null>(null);
 
   const autoTriggeredTurnRef = useRef<string>('');
+  const lastTickKeyRef = useRef<string>('');
   const lastProcessedLogIdRef = useRef<string>(room.ban_logs[0]?.id ?? '');
 
   const { leftLane, rightLane } = useMemo(() => {
@@ -344,6 +345,9 @@ export function BanArenaView({
   useEffect(() => {
     if (!latestLog || latestLog.id === lastProcessedLogIdRef.current) return;
     lastProcessedLogIdRef.current = latestLog.id;
+
+    // Timeout turn skip does not ban any restaurant, so skip the full-screen ban overlay
+    if (latestLog.type === 'TURN_SKIP') return;
 
     const matchedNom = room.nominations.find(
       (n) => n.restaurant.id === latestLog.restaurantId || n.restaurant.name === latestLog.restaurantName
@@ -381,7 +385,7 @@ export function BanArenaView({
     return () => clearTimeout(shakeTimer);
   }, [isShaking]);
 
-  // Countdown timer with auto-ban on timeout
+  // Countdown timer: pass turn to next participant without banning on timeout
   useEffect(() => {
     if (!room.turn_started_at || room.phase !== 'BAN') return;
 
@@ -391,13 +395,20 @@ export function BanArenaView({
       setRemainingSec(left);
 
       const turnKey = `${room.current_turn_index}-${room.turn_started_at}`;
+
+      // Play LoL-style countdown tick every second during the final 10 seconds
+      if (left >= 1 && left <= 10) {
+        const tickKey = `${turnKey}-${left}`;
+        if (lastTickKeyRef.current !== tickKey) {
+          lastTickKeyRef.current = tickKey;
+          playCountdownTickSound(left, muted);
+        }
+      }
+
       if (left === 0 && autoTriggeredTurnRef.current !== turnKey) {
         if (survivors.length > 1) {
           autoTriggeredTurnRef.current = turnKey;
-          const randomTarget = survivors[Math.floor(Math.random() * survivors.length)];
-          if (randomTarget) {
-            void onBanRestaurant(randomTarget.restaurant.id, true);
-          }
+          void onBanRestaurant('', true);
         }
       }
     };
@@ -411,6 +422,7 @@ export function BanArenaView({
     room.phase,
     room.current_turn_index,
     survivors,
+    muted,
     onBanRestaurant,
   ]);
 
@@ -470,7 +482,7 @@ export function BanArenaView({
   };
 
   const timerProgress = Math.max(0, Math.min(100, (remainingSec / room.turn_seconds) * 100));
-  const isUrgent = remainingSec <= 5;
+  const isUrgent = remainingSec <= 10;
 
   const renderPlayerSlot = (uid: string, idx: number, side: 'blue' | 'red') => {
     const participant = room.participants.find((p) => p.id === uid);
@@ -1226,7 +1238,9 @@ export function BanArenaView({
                     ? 'border-[#C89B3C]/50 bg-[#1B1506]'
                     : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
                       ? 'border-[#0AC8B9]/40 bg-[#051B28]'
-                      : 'border-[#E84057]/35 bg-[#170910]'
+                      : log.type === 'TURN_SKIP'
+                        ? 'border-[#334155]/70 bg-[#0B1424]'
+                        : 'border-[#E84057]/35 bg-[#170910]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -1237,7 +1251,9 @@ export function BanArenaView({
                         ? 'text-[#C89B3C]'
                         : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
                           ? 'text-[#0AC8B9]'
-                          : 'text-[#FF4655]'
+                          : log.type === 'TURN_SKIP'
+                            ? 'text-[#94A3B8]'
+                            : 'text-[#FF4655]'
                     }`}
                   >
                     {log.type === 'ITEM_REVIVE'
@@ -1246,12 +1262,18 @@ export function BanArenaView({
                         ? 'SHIELD+1'
                         : log.type === 'SHIELD_BREAK'
                           ? 'BREAK'
-                          : log.type === 'AUTO_BAN'
-                            ? 'AUTO'
-                            : 'BAN'}
+                          : log.type === 'TURN_SKIP'
+                            ? 'SKIP'
+                            : log.type === 'AUTO_BAN'
+                              ? 'AUTO'
+                              : 'BAN'}
                   </span>
                 </div>
-                <div className="mt-0.5 truncate font-bold text-[#C89B3C]">
+                <div
+                  className={`mt-0.5 truncate font-bold ${
+                    log.type === 'TURN_SKIP' ? 'text-[#8A95A5]' : 'text-[#C89B3C]'
+                  }`}
+                >
                   {log.restaurantName}
                 </div>
               </motion.div>

@@ -1,6 +1,8 @@
 import { getSupabaseServerClient } from '@/lib/supabase-server';
 import type { LunchRoom, OfficeSettings } from '@/types/bapban';
 
+export const DEFAULT_TURN_SECONDS = 60;
+
 export function getTodayKstDate(): string {
   const formatter = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Seoul',
@@ -61,7 +63,21 @@ export async function getOrCreateTodayRoom(): Promise<LunchRoom> {
     .maybeSingle();
 
   if (existing) {
-    return existing as LunchRoom;
+    const existingRoom = existing as LunchRoom;
+    if (existingRoom.turn_seconds < DEFAULT_TURN_SECONDS) {
+      const { data: upgraded } = await supabase
+        .from('rooms')
+        .update({
+          turn_seconds: DEFAULT_TURN_SECONDS,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', existingRoom.id)
+        .select('*')
+        .single();
+      if (upgraded) return upgraded as LunchRoom;
+      return { ...existingRoom, turn_seconds: DEFAULT_TURN_SECONDS };
+    }
+    return existingRoom;
   }
 
   const office = await getOfficeSettings();
@@ -73,7 +89,7 @@ export async function getOrCreateTodayRoom(): Promise<LunchRoom> {
       host_id: 'shared',
       phase: 'DRAFT',
       max_picks_per_user: 3,
-      turn_seconds: 20,
+      turn_seconds: DEFAULT_TURN_SECONDS,
       shield_enabled: true,
       office_name: office.office_name,
       office_x: office.x,
