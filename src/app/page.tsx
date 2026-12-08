@@ -77,6 +77,7 @@ export default function HomePage() {
     NotificationPermission | 'unsupported'
   >('default');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  const [dismissedNotifPrompt, setDismissedNotifPrompt] = useState(false);
   const [lunchCallBanner, setLunchCallBanner] = useState<string | null>(null);
   const [lunchCallCooldown, setLunchCallCooldown] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -153,14 +154,29 @@ export default function HomePage() {
     }
   }, []);
 
-  // 1. Boot: load authenticated account + today's daily session
+  // 1. Boot: load authenticated account + today's daily session, and prompt notification permission on entry
   useEffect(() => {
     const boot = async () => {
       await Promise.all([refreshAuthUser(), fetchDailySession()]);
       if (typeof window !== 'undefined') {
-        const nextPermission: NotificationPermission | 'unsupported' =
-          'Notification' in window ? Notification.permission : 'unsupported';
-        setNotificationPermission(nextPermission);
+        if (!('Notification' in window)) {
+          setNotificationPermission('unsupported');
+          return;
+        }
+        const currentPerm = Notification.permission;
+        setNotificationPermission(currentPerm);
+
+        if (currentPerm === 'default') {
+          try {
+            const result = await Notification.requestPermission();
+            setNotificationPermission(result);
+            if (result === 'granted') {
+              setNotificationsEnabled(true);
+            }
+          } catch {
+            // Browsers requiring a user gesture (e.g. Safari) will keep 'default' and show the top banner
+          }
+        }
       }
     };
     void boot();
@@ -883,6 +899,37 @@ export default function HomePage() {
           })}
         </div>
       </div>
+
+      {/* Notification Permission Banner (fallback when browser blocks auto-prompt without user gesture) */}
+      {notificationPermission === 'default' && !dismissedNotifPrompt && (
+        <div className="border-b border-[#C89B3C]/35 bg-[#121623]/95">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-[#E2D8C0] sm:px-6">
+            <div className="flex items-center gap-2">
+              <Bell className="h-3.5 w-3.5 shrink-0 text-[#C89B3C]" />
+              <span>
+                브라우저 알림을 허용하면 <strong>밥밴 호출</strong>과{' '}
+                <strong>밴 페이즈 시작</strong> 알림을 바로 받을 수 있습니다.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void requestBrowserNotificationPermission()}
+                className="rounded border border-[#C89B3C] bg-[#C89B3C] px-2.5 py-1 font-bold text-[#010A13] transition hover:brightness-110"
+              >
+                알림 허용
+              </button>
+              <button
+                type="button"
+                onClick={() => setDismissedNotifPrompt(true)}
+                className="text-[11px] text-[#8A95A5] hover:text-[#F0E6D2]"
+              >
+                나중에
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Subtle Lunch Call Toast Banner */}
       {lunchCallBanner && (
