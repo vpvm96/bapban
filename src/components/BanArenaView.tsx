@@ -50,7 +50,7 @@ interface BanArenaViewProps {
   muted: boolean;
   isUpdating: boolean;
   pendingAction: 'pick' | 'start_ban' | 'ban' | 'reset' | null;
-  onBanRestaurant: (restaurantId: string, isAuto?: boolean) => Promise<void>;
+  onBanRestaurant: (restaurantId: string, isAuto?: boolean) => Promise<boolean | void>;
   onUseItem: (itemKey: ItemKey, restaurantId: string) => Promise<UseItemResult>;
   onOpenShop: () => void;
 }
@@ -295,45 +295,64 @@ export function BanArenaView({
   onUseItem,
   onOpenShop,
 }: BanArenaViewProps) {
-  const currentTurnUserId = room.turn_order[room.current_turn_index] ?? '';
-  const currentTurnParticipant = room.participants.find((p) => p.id === currentTurnUserId);
-  const isMyTurn = currentTurnUserId === currentUserId;
+  const turnOrder = useMemo(
+    () => (Array.isArray(room.turn_order) ? room.turn_order : []),
+    [room.turn_order]
+  );
+  const nominations = useMemo(
+    () => (Array.isArray(room.nominations) ? room.nominations : []),
+    [room.nominations]
+  );
+  const banLogs = useMemo(
+    () => (Array.isArray(room.ban_logs) ? room.ban_logs : []),
+    [room.ban_logs]
+  );
+  const participants = useMemo(
+    () => (Array.isArray(room.participants) ? room.participants : []),
+    [room.participants]
+  );
+
+  const safeTurnSeconds = Math.max(1, Number(room.turn_seconds) || 60);
+  const currentTurnUserId = turnOrder[room.current_turn_index] ?? '';
+  const currentTurnParticipant = participants.find((p) => p.id === currentTurnUserId);
+  const isMyTurn = Boolean(currentUserId && currentTurnUserId === currentUserId);
+  const isSpectator = Boolean(currentUserId && !turnOrder.includes(currentUserId));
 
   const survivors = useMemo(
-    () => room.nominations.filter((n) => !n.isBanned),
-    [room.nominations]
+    () => nominations.filter((n) => !n.isBanned),
+    [nominations]
   );
 
   const bannedList = useMemo(
     () =>
-      room.nominations
+      nominations
         .filter((n) => n.isBanned)
         .sort((a, b) => (a.banOrder ?? 0) - (b.banOrder ?? 0)),
-    [room.nominations]
+    [nominations]
   );
 
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
   const [activeItemMode, setActiveItemMode] = useState<ItemKey | null>(null);
   const [revealedMap, setRevealedMap] = useState<Record<string, string[]>>({});
   const [itemNotice, setItemNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
-  const [remainingSec, setRemainingSec] = useState<number>(room.turn_seconds);
+  const [remainingSec, setRemainingSec] = useState<number>(safeTurnSeconds);
   const [isShaking, setIsShaking] = useState(false);
   const [centerBanEvent, setCenterBanEvent] = useState<CenterBanEvent | null>(null);
   const [shieldHitId, setShieldHitId] = useState<string | null>(null);
 
   const autoTriggeredTurnRef = useRef<string>('');
   const lastTickKeyRef = useRef<string>('');
-  const lastProcessedLogIdRef = useRef<string>(room.ban_logs[0]?.id ?? '');
+  const lastProcessedLogIdRef = useRef<string>(banLogs[0]?.id ?? '');
 
   const { leftLane, rightLane } = useMemo(() => {
     const left: Array<{ uid: string; idx: number }> = [];
     const right: Array<{ uid: string; idx: number }> = [];
-    room.turn_order.forEach((uid, idx) => {
+    turnOrder.forEach((uid, idx) => {
       if (idx % 2 === 0) left.push({ uid, idx });
       else right.push({ uid, idx });
     });
     return { leftLane: left, rightLane: right };
-  }, [room.turn_order]);
+  }, [turnOrder]);
 
   const activeSelectedNomination = useMemo(() => {
     if (!isMyTurn || !selectedTargetId) return null;
@@ -341,7 +360,7 @@ export function BanArenaView({
   }, [isMyTurn, selectedTargetId, survivors]);
 
   // Center-Stage Cinematic Effect whenever a new ban / shield / revive log arrives
-  const latestLog = room.ban_logs[0];
+  const latestLog = banLogs[0];
   useEffect(() => {
     if (!latestLog || latestLog.id === lastProcessedLogIdRef.current) return;
     lastProcessedLogIdRef.current = latestLog.id;
@@ -349,7 +368,7 @@ export function BanArenaView({
     // Timeout turn skip does not ban any restaurant, so skip the full-screen ban overlay
     if (latestLog.type === 'TURN_SKIP') return;
 
-    const matchedNom = room.nominations.find(
+    const matchedNom = nominations.find(
       (n) => n.restaurant.id === latestLog.restaurantId || n.restaurant.name === latestLog.restaurantName
     );
 
@@ -364,7 +383,7 @@ export function BanArenaView({
     return () => {
       clearTimeout(triggerTimer);
     };
-  }, [latestLog, room.nominations]);
+  }, [latestLog, nominations]);
 
   // Auto-dismiss Center-Stage Overlay (decoupled from room updates so Realtime refreshes never cancel it)
   useEffect(() => {
@@ -388,10 +407,13 @@ export function BanArenaView({
   // Countdown timer: pass turn to next participant without banning on timeout
   useEffect(() => {
     if (!room.turn_started_at || room.phase !== 'BAN') return;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
     const updateTimer = () => {
-      const elapsed = Math.floor((Date.now() - new Date(room.turn_started_at!).getTime()) / 1000);
-      const left = Math.max(0, room.turn_seconds - elapsed);
+      const startedMs = new Date(room.turn_started_at!).getTime();
+      if (Number.isNaN(startedMs)) return;
+      const elapsed = Math.floor((Date.now() - startedMs) / 1000);
+      const left = Math.max(0, safeTurnSeconds - elapsed);
       setRemainingSec(left);
 
       const turnKey = `${room.current_turn_index}-${room.turn_started_at}`;
@@ -408,20 +430,32 @@ export function BanArenaView({
       if (left === 0 && autoTriggeredTurnRef.current !== turnKey) {
         if (survivors.length > 1) {
           autoTriggeredTurnRef.current = turnKey;
-          void onBanRestaurant('', true);
+          void onBanRestaurant('', true).then((ok) => {
+            if (ok === false) {
+              // Clock skew (e.g., client clock ahead of server) -> retry once after 1.2s
+              retryTimer = setTimeout(() => {
+                if (autoTriggeredTurnRef.current === turnKey) {
+                  autoTriggeredTurnRef.current = '';
+                }
+              }, 1200);
+            }
+          });
         }
       }
     };
 
     updateTimer();
     const timer = setInterval(updateTimer, 400);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   }, [
     room.turn_started_at,
-    room.turn_seconds,
+    safeTurnSeconds,
     room.phase,
     room.current_turn_index,
-    survivors,
+    survivors.length,
     muted,
     onBanRestaurant,
   ]);
@@ -481,14 +515,14 @@ export function BanArenaView({
     await onBanRestaurant(targetId, false);
   };
 
-  const timerProgress = Math.max(0, Math.min(100, (remainingSec / room.turn_seconds) * 100));
+  const timerProgress = Math.max(0, Math.min(100, (remainingSec / safeTurnSeconds) * 100));
   const isUrgent = remainingSec <= 10;
 
   const renderPlayerSlot = (uid: string, idx: number, side: 'blue' | 'red') => {
-    const participant = room.participants.find((p) => p.id === uid);
+    const participant = participants.find((p) => p.id === uid);
     const isCurrent = idx === room.current_turn_index;
-    const picks = room.nominations.filter((n) => n.nominatedByIds.includes(uid));
-    const bannedByUser = room.ban_logs.filter(
+    const picks = nominations.filter((n) => (n.nominatedByIds ?? []).includes(uid));
+    const bannedByUser = banLogs.filter(
       (log) =>
         log.actorName === participant?.name &&
         (log.type === 'BAN' || log.type === 'AUTO_BAN')
@@ -725,7 +759,8 @@ export function BanArenaView({
                 }`}
               />
               <p className="font-mono text-[11px] font-bold uppercase tracking-[0.22em] text-[#C89B3C]">
-                PHASE 02 · SURVIVAL BAN · SURVIVORS {survivors.length}/{room.nominations.length}
+                PHASE 02 · SURVIVAL BAN · SURVIVORS {survivors.length}/{nominations.length}
+                {isSpectator ? ' · SPECTATING' : ''}
               </p>
             </div>
             <h2 className="mt-1 text-xl font-black tracking-tight text-[#F0E6D2] sm:text-2xl">
@@ -850,7 +885,7 @@ export function BanArenaView({
 
           {/* Champion Cards Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {room.nominations.map((item) => {
+            {nominations.map((item) => {
               const isItemTargetable =
                 (activeItemMode === 'ban_shield' && !item.isBanned && item.shield < 2) ||
                 (activeItemMode === 'revive_ga' && item.isBanned) ||
@@ -970,7 +1005,7 @@ export function BanArenaView({
 
                     <div className="mt-2.5 flex items-center justify-between border-t border-[#1D2D44] pt-2 text-[10px]">
                       <span className="truncate text-[#6B7A8F]">
-                        {item.restaurant.tags.slice(0, 2).map((t) => `#${t}`).join(' ')}
+                        {(item.restaurant.tags ?? []).slice(0, 2).map((t) => `#${t}`).join(' ')}
                       </span>
                       {isItemTargetable ? (
                         <span className="shrink-0 font-mono font-black tracking-wider text-[#C89B3C]">
@@ -1218,17 +1253,17 @@ export function BanArenaView({
             LIVE BAN FEED
           </p>
           <span className="font-mono text-[10px] text-[#7F8D9F]">
-            {room.ban_logs.length} EVENTS
+            {banLogs.length} EVENTS
           </span>
         </div>
 
-        {room.ban_logs.length === 0 ? (
+        {banLogs.length === 0 ? (
           <p className="mt-2 font-mono text-xs text-[#5B687A]">
             아직 BAN 기록이 없습니다. 첫 번째 BAN을 확정해 주세요.
           </p>
         ) : (
           <div className="mt-3 flex gap-2.5 overflow-x-auto px-0.5 py-1">
-            {room.ban_logs.map((log) => (
+            {banLogs.map((log) => (
               <motion.div
                 key={log.id}
                 initial={{ opacity: 0, scale: 0.92 }}

@@ -48,54 +48,58 @@ interface SoundEngine {
 
 function getSoundEngine(): SoundEngine | null {
   if (typeof window === 'undefined') return null;
-  const AudioContextClass =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AudioContextClass) return null;
+  try {
+    const AudioContextClass =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioContextClass) return null;
 
-  if (!audioCtx) {
-    audioCtx = new AudioContextClass();
+    if (!audioCtx) {
+      audioCtx = new AudioContextClass();
 
-    const compressor = audioCtx.createDynamicsCompressor();
-    compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
-    compressor.knee.setValueAtTime(18, audioCtx.currentTime);
-    compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
-    compressor.attack.setValueAtTime(0.005, audioCtx.currentTime);
-    compressor.release.setValueAtTime(0.22, audioCtx.currentTime);
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-14, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(18, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(6, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.005, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.22, audioCtx.currentTime);
 
-    const masterGain = audioCtx.createGain();
-    masterGain.gain.setValueAtTime(0.92, audioCtx.currentTime);
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.92, audioCtx.currentTime);
 
-    compressor.connect(masterGain);
-    masterGain.connect(audioCtx.destination);
+      compressor.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
 
-    // Dry bus
-    masterBus = audioCtx.createGain();
-    masterBus.gain.setValueAtTime(0.85, audioCtx.currentTime);
-    masterBus.connect(compressor);
+      // Dry bus
+      masterBus = audioCtx.createGain();
+      masterBus.gain.setValueAtTime(0.85, audioCtx.currentTime);
+      masterBus.connect(compressor);
 
-    // Arena Hall Reverb bus
-    reverbInput = audioCtx.createGain();
-    reverbInput.gain.setValueAtTime(0.6, audioCtx.currentTime);
+      // Arena Hall Reverb bus
+      reverbInput = audioCtx.createGain();
+      reverbInput.gain.setValueAtTime(0.6, audioCtx.currentTime);
 
-    const convolver = audioCtx.createConvolver();
-    convolver.buffer = createArenaImpulseResponse(audioCtx, 2.5, 2.7);
+      const convolver = audioCtx.createConvolver();
+      convolver.buffer = createArenaImpulseResponse(audioCtx, 2.5, 2.7);
 
-    const reverbTone = audioCtx.createBiquadFilter();
-    reverbTone.type = 'lowpass';
-    reverbTone.frequency.setValueAtTime(3400, audioCtx.currentTime);
+      const reverbTone = audioCtx.createBiquadFilter();
+      reverbTone.type = 'lowpass';
+      reverbTone.frequency.setValueAtTime(3400, audioCtx.currentTime);
 
-    reverbInput.connect(convolver);
-    convolver.connect(reverbTone);
-    reverbTone.connect(compressor);
+      reverbInput.connect(convolver);
+      convolver.connect(reverbTone);
+      reverbTone.connect(compressor);
+    }
+
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume().catch(() => {});
+    }
+
+    if (!masterBus || !reverbInput) return null;
+    return { ctx: audioCtx, dry: masterBus, wet: reverbInput };
+  } catch {
+    return null;
   }
-
-  if (audioCtx.state === 'suspended') {
-    void audioCtx.resume();
-  }
-
-  if (!masterBus || !reverbInput) return null;
-  return { ctx: audioCtx, dry: masterBus, wet: reverbInput };
 }
 
 /** Connect a node to both dry bus and arena reverb send */

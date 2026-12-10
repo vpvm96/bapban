@@ -83,10 +83,13 @@ export default function HomePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
-  const [pendingAction, setPendingAction] = useState<'pick' | 'start_ban' | 'ban' | 'reset' | null>(null);
+  const [pendingAction, setPendingAction] = useState<
+    'pick' | 'start_ban' | 'decline_ban_start' | 'ban' | 'reset' | null
+  >(null);
 
   const prevLogCountRef = useRef<number>(0);
   const prevPhaseRef = useRef<LunchRoom['phase'] | null>(null);
+  const prevReadyCheckActiveRef = useRef<boolean>(false);
   const realtimeChannelRef = useRef<ReturnType<ReturnType<typeof getSupabaseClient>['channel']> | null>(
     null
   );
@@ -249,6 +252,48 @@ export default function HomePage() {
       room?.participants.some((p) => p.id === userId && p.ready) &&
       room?.turn_order.includes(userId)
   );
+  const myParticipant = room?.participants.find((p) => p.id === userId) ?? null;
+  const isReadyCheckActive = Boolean(
+    room?.phase === 'DRAFT' &&
+      room.participants.some((p) => p.ready && p.pickedIds.length > 0 && p.banAccepted)
+  );
+  const needsMyBanAccept = Boolean(
+    isReadyCheckActive &&
+      myParticipant?.ready &&
+      myParticipant.pickedIds.length > 0 &&
+      !myParticipant.banAccepted
+  );
+
+  // Notify locked-in participant when another locked-in member requests BAN phase start
+  useEffect(() => {
+    const prevActive = prevReadyCheckActiveRef.current;
+    prevReadyCheckActiveRef.current = isReadyCheckActive;
+
+    if (!prevActive && isReadyCheckActive && needsMyBanAccept) {
+      playPickSound(muted);
+
+      if (
+        notificationsEnabled &&
+        typeof window !== 'undefined' &&
+        'Notification' in window &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          const notification = new Notification('BAPBAN · 밴 페이즈 시작 수락 요청', {
+            body: '락인한 팀원이 밴 페이즈 시작을 요청했습니다. 수락 버튼을 눌러주세요!',
+            icon: '/icon.svg',
+            tag: `bapban-ready-check-${currentRoomCode}`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
+        } catch {
+          // Ignore Notification constructor errors on restricted environments
+        }
+      }
+    }
+  }, [isReadyCheckActive, needsMyBanAccept, currentRoomCode, notificationsEnabled, muted]);
 
   useEffect(() => {
     if (!currentPhase) return;
@@ -306,21 +351,39 @@ export default function HomePage() {
           filter: `code=eq.${roomCode}`,
         },
         (payload) => {
-          const updated = payload.new as LunchRoom;
-          const nextLogCount = updated.ban_logs?.length ?? 0;
-          if (nextLogCount > prevLogCountRef.current && updated.ban_logs?.[0]) {
-            const latest = updated.ban_logs[0];
-            if (latest.type === 'SHIELD_BREAK' || latest.type === 'ITEM_SHIELD') {
-              playShieldBreakSound(muted);
-            } else if (latest.type === 'BAN' || latest.type === 'AUTO_BAN') {
-              playBanSound(muted);
+          const rawUpdated = payload.new as Partial<LunchRoom>;
+          setRoom((prev) => {
+            const updated: LunchRoom = {
+              ...(prev ?? ({} as LunchRoom)),
+              ...rawUpdated,
+              participants: Array.isArray(rawUpdated.participants)
+                ? rawUpdated.participants
+                : (prev?.participants ?? []),
+              nominations: Array.isArray(rawUpdated.nominations)
+                ? rawUpdated.nominations
+                : (prev?.nominations ?? []),
+              turn_order: Array.isArray(rawUpdated.turn_order)
+                ? rawUpdated.turn_order
+                : (prev?.turn_order ?? []),
+              ban_logs: Array.isArray(rawUpdated.ban_logs)
+                ? rawUpdated.ban_logs
+                : (prev?.ban_logs ?? []),
+            };
+            const nextLogCount = updated.ban_logs.length;
+            if (nextLogCount > prevLogCountRef.current && updated.ban_logs[0]) {
+              const latest = updated.ban_logs[0];
+              if (latest.type === 'SHIELD_BREAK' || latest.type === 'ITEM_SHIELD') {
+                playShieldBreakSound(muted);
+              } else if (latest.type === 'BAN' || latest.type === 'AUTO_BAN') {
+                playBanSound(muted);
+              }
             }
-          }
-          prevLogCountRef.current = nextLogCount;
-          setRoom(updated);
+            prevLogCountRef.current = nextLogCount;
+            return updated;
+          });
 
           // Refresh user points when a match reaches RESULT
-          if (updated.phase === 'RESULT') {
+          if (rawUpdated.phase === 'RESULT') {
             void refreshAuthUser();
           }
         }
@@ -352,6 +415,13 @@ export default function HomePage() {
             // Ignore Notification errors
           }
         }
+      })
+      .on('broadcast', { event: 'ban_start_declined' }, ({ payload }) => {
+        const data = payload as { senderId?: string; senderName?: string } | null;
+        if (!data || (data.senderId && data.senderId === userIdRef.current)) return;
+
+        const declinerName = data.senderName || '팀원';
+        setLunchCallBanner(`${declinerName}님이 밴 페이즈 시작을 취소했습니다.`);
       })
       .subscribe();
 
@@ -418,10 +488,16 @@ export default function HomePage() {
     };
   }, [officeX, officeY, officeRadius]);
 
-  const callSessionApi = useCallback(async (payload: Record<string, unknown>) => {
+  const callSessionApi = useCallback(async (payload: Record<string, unknown>): Promise<boolean> => {
     const act = payload.action;
     const trackedAction =
-      act === 'pick' || act === 'start_ban' || act === 'ban' || act === 'reset' ? act : null;
+      act === 'pick' ||
+      act === 'start_ban' ||
+      act === 'decline_ban_start' ||
+      act === 'ban' ||
+      act === 'reset'
+        ? act
+        : null;
     setIsUpdating(true);
     setPendingAction(trackedAction);
     try {
@@ -436,7 +512,11 @@ export default function HomePage() {
         if (data.room.phase === 'RESULT') {
           void refreshAuthUser();
         }
+        return true;
       }
+      return false;
+    } catch {
+      return false;
     } finally {
       setIsUpdating(false);
       setPendingAction(null);
@@ -566,16 +646,45 @@ export default function HomePage() {
     if (ready && notificationPermission === 'default') {
       void requestBrowserNotificationPermission();
     }
-    await callSessionApi({ action: 'pick', userId, pickedIds, ready });
+    const pickedRestaurants = pickedIds
+      .map((id) => restaurants.find((r) => r.id === id))
+      .filter((r): r is Restaurant => Boolean(r));
+    await callSessionApi({
+      action: 'pick',
+      userId,
+      name: nickname,
+      pickedIds,
+      pickedRestaurants,
+      ready,
+    });
   };
 
   const handleStartBanPhase = async () => {
-    await callSessionApi({ action: 'start_ban', restaurants });
+    await callSessionApi({ action: 'start_ban', userId, restaurants });
+  };
+
+  const handleDeclineBanStart = async () => {
+    await callSessionApi({ action: 'decline_ban_start', userId });
+    if (realtimeChannelRef.current) {
+      try {
+        await realtimeChannelRef.current.send({
+          type: 'broadcast',
+          event: 'ban_start_declined',
+          payload: {
+            senderId: userId,
+            senderName: nickname || '팀원',
+            sentAt: Date.now(),
+          },
+        });
+      } catch {
+        // Ignore broadcast send failure
+      }
+    }
   };
 
   const handleBanRestaurant = useCallback(
-    async (restaurantId: string, isAuto = false) => {
-      await callSessionApi({ action: 'ban', userId, restaurantId, isAuto });
+    async (restaurantId: string, isAuto = false): Promise<boolean> => {
+      return callSessionApi({ action: 'ban', userId, restaurantId, isAuto });
     },
     [callSessionApi, userId]
   );
@@ -1078,6 +1187,7 @@ export default function HomePage() {
                 onHideRestaurant={handleHideRestaurant}
                 onUnhideAll={handleUnhideAll}
                 onStartBanPhase={handleStartBanPhase}
+                onDeclineBanStart={handleDeclineBanStart}
                 onUpdateRules={handleUpdateRules}
                 onFetchRestaurants={handleFetchRestaurants}
               />
@@ -1090,7 +1200,7 @@ export default function HomePage() {
                 authUser={authUser}
                 muted={muted}
                 isUpdating={isUpdating}
-                pendingAction={pendingAction}
+                pendingAction={pendingAction === 'decline_ban_start' ? null : pendingAction}
                 onBanRestaurant={handleBanRestaurant}
                 onUseItem={handleUseItem}
                 onOpenShop={() => {

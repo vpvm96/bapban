@@ -348,7 +348,7 @@ export function ResultView({
               <div className="mt-2 flex flex-wrap justify-center gap-2 sm:justify-start">
                 {winner.nominatedBy.map((name, i) => (
                   <motion.span
-                    key={name}
+                    key={`${winner.nominatedByIds[i] ?? name}-${i}`}
                     initial={{ scale: 0.8, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ delay: 0.72 + i * 0.07 }}
@@ -513,7 +513,9 @@ export function ResultView({
                         ? 'text-[#C89B3C]'
                         : log.type === 'SHIELD_BREAK' || log.type === 'ITEM_SHIELD'
                           ? 'text-[#0AC8B9]'
-                          : 'text-[#FF4655]'
+                          : log.type === 'TURN_SKIP'
+                            ? 'text-[#94A3B8]'
+                            : 'text-[#FF4655]'
                     }`}
                   >
                     {log.type === 'ITEM_REVIVE'
@@ -522,9 +524,11 @@ export function ResultView({
                         ? 'SHIELD+1'
                         : log.type === 'SHIELD_BREAK'
                           ? 'BREAK'
-                          : log.type === 'AUTO_BAN'
-                            ? 'AUTO'
-                            : 'BAN'}
+                          : log.type === 'TURN_SKIP'
+                            ? 'SKIP'
+                            : log.type === 'AUTO_BAN'
+                              ? 'AUTO'
+                              : 'BAN'}
                   </span>
                 </div>
               ))}

@@ -47,11 +47,12 @@ interface DraftViewProps {
   initialNextWave: number | null;
   muted: boolean;
   isUpdating: boolean;
-  pendingAction: 'pick' | 'start_ban' | 'ban' | 'reset' | null;
+  pendingAction: 'pick' | 'start_ban' | 'decline_ban_start' | 'ban' | 'reset' | null;
   onSavePicks: (pickedIds: string[], ready: boolean) => Promise<void>;
   onHideRestaurant: (restaurant: Restaurant) => Promise<void>;
   onUnhideAll: () => Promise<void>;
   onStartBanPhase: () => Promise<void>;
+  onDeclineBanStart: () => Promise<void>;
   onUpdateRules: (rules: {
     maxPicks?: number;
     turnSeconds?: number;
@@ -96,12 +97,33 @@ export function DraftView({
   onHideRestaurant,
   onUnhideAll,
   onStartBanPhase,
+  onDeclineBanStart,
   onUpdateRules,
   onFetchRestaurants,
 }: DraftViewProps) {
   const me = room.participants.find((p) => p.id === currentUserId);
+  const mePickedIds = useMemo(
+    () => (Array.isArray(me?.pickedIds) ? me.pickedIds : []),
+    [me]
+  );
 
-  const [selectedIds, setSelectedIds] = useState<string[]>(me?.pickedIds ?? []);
+  const [selectedIds, setSelectedIds] = useState<string[]>(mePickedIds);
+  const prevWasReadyRef = useRef<boolean>(Boolean(me?.ready));
+
+  // Clear local picks if another user triggered a full session reset while I was locked in
+  useEffect(() => {
+    const isNowReady = Boolean(me?.ready);
+    if (prevWasReadyRef.current && !isNowReady && mePickedIds.length === 0) {
+      const clearTimer = setTimeout(() => setSelectedIds([]), 0);
+      prevWasReadyRef.current = isNowReady;
+      return () => clearTimeout(clearTimer);
+    }
+    prevWasReadyRef.current = isNowReady;
+  }, [me?.ready, mePickedIds.length]);
+
+  const effectiveSelectedIds = me?.ready
+    ? mePickedIds
+    : selectedIds.slice(0, room.max_picks_per_user);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('전체');
   const [filterMetaMap, setFilterMetaMap] = useState<Record<string, FilterPaginationMeta>>({});
@@ -291,18 +313,33 @@ export function DraftView({
 
   const selectedRestaurants = useMemo(
     () =>
-      selectedIds
-        .map((id) => restaurants.find((r) => r.id === id))
+      effectiveSelectedIds
+        .map(
+          (id) =>
+            restaurants.find((r) => r.id === id) ??
+            me?.pickedRestaurants?.find((r) => r.id === id)
+        )
         .filter((r): r is Restaurant => Boolean(r)),
-    [selectedIds, restaurants]
+    [effectiveSelectedIds, restaurants, me]
   );
 
-  const readyCount = room.participants.filter((p) => p.ready).length;
-  const uniqueNominatedCount = useMemo(() => {
+  const lockedInParticipants = useMemo(
+    () => room.participants.filter((p) => p.ready && Array.isArray(p.pickedIds) && p.pickedIds.length > 0),
+    [room.participants]
+  );
+  const readyCount = lockedInParticipants.length;
+  const lockedInNominatedCount = useMemo(() => {
     const set = new Set<string>();
-    room.participants.forEach((p) => p.pickedIds.forEach((id) => set.add(id)));
+    lockedInParticipants.forEach((p) => p.pickedIds.forEach((id) => set.add(id)));
     return set.size;
-  }, [room.participants]);
+  }, [lockedInParticipants]);
+  const acceptedParticipants = useMemo(
+    () => lockedInParticipants.filter((p) => Boolean(p.banAccepted)),
+    [lockedInParticipants]
+  );
+  const isBanReadyCheckActive = acceptedParticipants.length > 0;
+  const isMeLockedIn = Boolean(me?.ready && mePickedIds.length > 0);
+  const isMeBanAccepted = Boolean(me?.banAccepted);
 
   const togglePick = (id: string) => {
     if (me?.ready) return;
@@ -320,22 +357,29 @@ export function DraftView({
 
   const handleToggleReady = async () => {
     if (me?.ready) {
-      await onSavePicks(selectedIds, false);
+      setSelectedIds(mePickedIds);
+      await onSavePicks(mePickedIds, false);
     } else {
-      if (selectedIds.length === 0) return;
-      await onSavePicks(selectedIds, true);
+      if (effectiveSelectedIds.length === 0) return;
+      await onSavePicks(effectiveSelectedIds, true);
     }
   };
 
   const slots = Array.from({ length: room.max_picks_per_user }, (_, i) => selectedRestaurants[i] ?? null);
   const isLockingIn = pendingAction === 'pick';
   const isStartingBan = pendingAction === 'start_ban';
+  const isDecliningBan = pendingAction === 'decline_ban_start';
+  const isFinalAcceptanceInFlight =
+    isStartingBan &&
+    isMeLockedIn &&
+    !isMeBanAccepted &&
+    acceptedParticipants.length + 1 >= lockedInParticipants.length;
 
   return (
     <div className="space-y-6 pb-32">
       {/* Hextech Transition Overlay when entering BAN Phase */}
       <AnimatePresence>
-        {isStartingBan && (
+        {isFinalAcceptanceInFlight && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -366,12 +410,138 @@ export function DraftView({
                 밴 페이즈 아레나 진입 중...
               </h3>
               <p className="mt-1.5 text-xs text-[#8A95A5]">
-                후보 식당 {uniqueNominatedCount}곳과 턴 순서를 세팅하고 있습니다.
+                후보 식당 {lockedInNominatedCount}곳과 턴 순서를 세팅하고 있습니다.
               </p>
 
               <div className="mt-6 h-1.5 w-full overflow-hidden rounded-full bg-[#010A13] p-[1px] ring-1 ring-[#2B1D28]">
                 <div className="animate-hex-scan h-full w-2/5 rounded-full bg-gradient-to-r from-transparent via-[#FF4655] to-[#C89B3C] shadow-[0_0_12px_rgba(255,70,85,0.6)]" />
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* LoL Ready Check Modal for Locked-In Participants */}
+      <AnimatePresence>
+        {isBanReadyCheckActive && isMeLockedIn && !isFinalAcceptanceInFlight && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#010A13]/85 px-4 backdrop-blur-md"
+          >
+            <motion.div
+              initial={{ scale: 0.92, opacity: 0, y: 12 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.96, opacity: 0 }}
+              transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
+              className="relative w-full max-w-md overflow-hidden rounded-xl border border-[#C89B3C]/70 bg-[#091428]/95 p-6 text-center shadow-[0_0_60px_rgba(200,155,60,0.28)] sm:p-7"
+            >
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#C89B3C] to-transparent" />
+
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-[#0AC8B9] bg-[#041724] shadow-[0_0_24px_rgba(10,200,185,0.35)]">
+                <Swords className="h-6 w-6 text-[#0AC8B9]" />
+              </div>
+
+              <p className="mt-4 font-mono text-[10px] font-bold uppercase tracking-[0.28em] text-[#0AC8B9]">
+                MATCH READY CHECK
+              </p>
+              <h3 className="mt-1.5 text-xl font-black tracking-tight text-[#F0E6D2]">
+                밴 페이즈 시작 수락
+              </h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#9AA6B8]">
+                락인한 팀원 전원이 수락하면 후보 식당{' '}
+                <strong className="text-[#C89B3C]">{lockedInNominatedCount}곳</strong>으로 즉시 밴
+                페이즈가 시작됩니다.
+              </p>
+
+              {/* Acceptance Progress */}
+              <div className="mt-5">
+                <div className="flex items-center justify-between font-mono text-[11px] font-bold">
+                  <span className="text-[#8A95A5]">LOCKED-IN ACCEPTANCE</span>
+                  <span className="text-[#0AC8B9]">
+                    {acceptedParticipants.length} / {lockedInParticipants.length}
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#010A13] ring-1 ring-[#24344D]">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-[#0AC8B9] to-[#C89B3C] transition-all duration-300"
+                    style={{
+                      width: `${
+                        lockedInParticipants.length > 0
+                          ? Math.round(
+                              (acceptedParticipants.length / lockedInParticipants.length) * 100
+                            )
+                          : 0
+                      }%`,
+                    }}
+                  />
+                </div>
+              </div>
+
+              {/* Per-Participant Acceptance Chips */}
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                {lockedInParticipants.map((p) => (
+                  <span
+                    key={p.id}
+                    className={`inline-flex items-center gap-1.5 rounded border px-2.5 py-1 text-xs font-semibold transition ${
+                      p.banAccepted
+                        ? 'border-[#0AC8B9] bg-[#0AC8B9]/15 text-[#B5FAF3]'
+                        : 'border-[#24344D] bg-[#040D1A] text-[#8A95A5]'
+                    }`}
+                  >
+                    {p.banAccepted ? (
+                      <Check className="h-3.5 w-3.5 text-[#0AC8B9]" />
+                    ) : (
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-[#C89B3C]" />
+                    )}
+                    {p.name}
+                    <span className="font-mono text-[10px] opacity-80">
+                      {p.banAccepted ? '수락' : '대기'}
+                    </span>
+                  </span>
+                ))}
+              </div>
+
+              {/* Action Buttons */}
+              {isMeBanAccepted ? (
+                <div className="mt-6 space-y-3">
+                  <div className="inline-flex w-full items-center justify-center gap-2 rounded border border-[#0AC8B9]/40 bg-[#0AC8B9]/10 px-4 py-2.5 text-xs font-bold text-[#B5FAF3]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0AC8B9]" />
+                    수락 완료 · 다른 락인 팀원을 기다리는 중...
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => void onDeclineBanStart()}
+                    className="w-full rounded border border-[#24344D] bg-[#040D1A] px-4 py-2 text-xs font-bold text-[#9AA6B8] transition hover:border-[#E84057] hover:text-[#FF7A85] disabled:opacity-40"
+                  >
+                    {isDecliningBan ? '취소 중...' : '시작 요청 취소'}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-6 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => void onDeclineBanStart()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded border border-[#24344D] bg-[#040D1A] px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-[#9AA6B8] transition hover:border-[#E84057] hover:text-[#FF7A85] disabled:opacity-40"
+                  >
+                    {isDecliningBan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isDecliningBan ? '취소 중...' : '거절'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isUpdating}
+                    onClick={() => void onStartBanPhase()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded border border-[#0AC8B9] bg-gradient-to-b from-[#0AC8B9] to-[#088E83] px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-[#010A13] shadow-[0_0_20px_rgba(10,200,185,0.35)] transition hover:brightness-110 disabled:opacity-40"
+                  >
+                    {isStartingBan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    {isStartingBan ? '수락 중...' : '수락하기'}
+                  </button>
+                </div>
+              )}
             </motion.div>
           </motion.div>
         )}
@@ -447,6 +617,17 @@ export function DraftView({
                     [{p.pickedIds.length}]
                   </span>
                 )}
+                {isBanReadyCheckActive && p.ready && (
+                  <span
+                    className={`rounded px-1 py-0.5 font-mono text-[9px] font-bold ${
+                      p.banAccepted
+                        ? 'bg-[#0AC8B9]/25 text-[#B5FAF3]'
+                        : 'bg-[#C89B3C]/20 text-[#C89B3C]'
+                    }`}
+                  >
+                    {p.banAccepted ? '수락' : '대기'}
+                  </span>
+                )}
               </span>
             ))}
           </div>
@@ -458,10 +639,20 @@ export function DraftView({
             </span>
             <span className="text-[#2B3A4F]">|</span>
             <span>
-              POOL <strong className="text-[#C89B3C]">{uniqueNominatedCount}</strong>
+              POOL <strong className="text-[#C89B3C]">{lockedInNominatedCount}</strong>
             </span>
           </div>
         </div>
+
+        {isBanReadyCheckActive && !isMeLockedIn && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded border border-[#C89B3C]/40 bg-[#1B1609]/80 px-3.5 py-2 text-xs text-[#E8D5A8]">
+            <span>
+              락인한 팀원들이 밴 페이즈 시작을 수락 중입니다 ({acceptedParticipants.length}/
+              {lockedInParticipants.length}). 지금 LOCK IN하면 수락 대기가 초기화되어 함께 참여할
+              수 있습니다.
+            </span>
+          </div>
+        )}
       </section>
 
       {/* Search & Category Filter */}
@@ -549,9 +740,9 @@ export function DraftView({
       {/* LoL Champion Portrait Card Grid */}
       <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 lg:grid-cols-4">
         {filteredRestaurants.map((restaurant) => {
-          const pickIndex = selectedIds.indexOf(restaurant.id);
+          const pickIndex = effectiveSelectedIds.indexOf(restaurant.id);
           const isSelected = pickIndex !== -1;
-          const isMaxReached = !isSelected && selectedIds.length >= room.max_picks_per_user;
+          const isMaxReached = !isSelected && effectiveSelectedIds.length >= room.max_picks_per_user;
           const visual = getCategoryVisual(restaurant.category);
 
           return (
@@ -725,7 +916,7 @@ export function DraftView({
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              disabled={isUpdating || (!me?.ready && selectedIds.length === 0)}
+              disabled={isUpdating || (!me?.ready && effectiveSelectedIds.length === 0)}
               onClick={() => void handleToggleReady()}
               className={`inline-flex items-center justify-center gap-1.5 rounded border px-4 py-2.5 font-mono text-xs font-black uppercase tracking-wider transition disabled:cursor-not-allowed ${
                 isLockingIn
@@ -747,14 +938,27 @@ export function DraftView({
 
             <button
               type="button"
-              disabled={isUpdating || uniqueNominatedCount < 2}
+              disabled={
+                isUpdating || !isMeLockedIn || lockedInNominatedCount < 2 || isMeBanAccepted
+              }
               onClick={() => void onStartBanPhase()}
+              title={!isMeLockedIn ? '먼저 LOCK IN을 완료해 주세요.' : undefined}
               className={`inline-flex items-center justify-center gap-1.5 rounded border border-[#E84057] bg-gradient-to-b from-[#E84057] to-[#A61B2E] px-5 py-2.5 font-mono text-xs font-black uppercase tracking-wider text-white shadow-[0_0_18px_rgba(232,64,87,0.35)] transition hover:brightness-110 disabled:cursor-not-allowed ${
                 isStartingBan ? 'opacity-90' : 'disabled:opacity-35'
               }`}
             >
               {isStartingBan && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              {isStartingBan ? 'ARENA 진입 중...' : `BAN PHASE 시작 (${uniqueNominatedCount})`}
+              {isStartingBan
+                ? isFinalAcceptanceInFlight
+                  ? 'ARENA 진입 중...'
+                  : '수락 요청 중...'
+                : !isMeLockedIn
+                  ? 'LOCK IN 후 시작 가능'
+                  : isBanReadyCheckActive
+                    ? isMeBanAccepted
+                      ? `수락 대기 중 (${acceptedParticipants.length}/${lockedInParticipants.length})`
+                      : `밴 시작 수락 (${acceptedParticipants.length}/${lockedInParticipants.length})`
+                    : `BAN PHASE 시작 (${lockedInNominatedCount})`}
             </button>
           </div>
         </div>

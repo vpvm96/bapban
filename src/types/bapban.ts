@@ -41,6 +41,8 @@ export interface Participant {
   isHost: boolean;
   ready: boolean;
   pickedIds: string[];
+  pickedRestaurants?: Restaurant[];
+  banAccepted?: boolean;
 }
 
 export interface NominationItem {
